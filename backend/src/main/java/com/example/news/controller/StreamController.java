@@ -20,7 +20,6 @@ public class StreamController {
 
     @GetMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream() {
-        // TODO: trả về hub.subscribe()
-        throw new UnsupportedOperationException("TODO");
+        return hub.subscribe();
     }
 }

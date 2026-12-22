@@ -15,7 +15,26 @@ public record ArticleEvent(
         LocalDateTime createdAt) {
 
     public static ArticleEvent created(Article a) {
-        // TODO: tạo event "ARTICLE_CREATED" từ bài viết (summary = vài chục ký tự đầu của nội dung)
-        throw new UnsupportedOperationException("TODO");
+        if (a == null) {
+            return new ArticleEvent("ARTICLE_CREATED", null, null, "", null, null, null);
+        }
+
+        String content = a.getContent();
+        String summary = content == null ? "" : content.trim();
+        if (summary.length() > 150) {
+            summary = summary.substring(0, 150) + "...";
+        }
+
+        String category = a.getCategory() == null ? null : a.getCategory().getName();
+        String author = a.getAuthor() == null ? null : a.getAuthor().getName();
+
+        return new ArticleEvent(
+                "ARTICLE_CREATED",
+                a.getId(),
+                a.getTitle(),
+                summary,
+                category,
+                author,
+                a.getCreatedAt());
     }
 }
