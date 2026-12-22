@@ -14,27 +14,69 @@ class NewsApi:
         self._session = requests.Session()
 
     def _request(self, method: str, path: str, **kwargs):
-        # TODO: gọi self._session.request(...), bắt requests.RequestException,
-        #       nếu HTTP lỗi thì ném ApiError(message lấy từ JSON {"message": ...})
-        raise NotImplementedError
+        url = f"{self.base_url}/{path.lstrip('/')}"
+
+        try:
+            response = self._session.request(
+                method,
+                url,
+                timeout=10,
+                **kwargs
+            )
+
+            if not response.ok:
+                try:
+                    body = response.json()
+                    message = body.get("message", response.text)
+                except (ValueError, AttributeError):
+                    message = response.text
+
+                if not message:
+                    message = f"Lỗi HTTP {response.status_code}"
+
+                raise ApiError(str(message))
+
+            if response.status_code == 204 or not response.content:
+                return None
+
+            try:
+                return response.json()
+            except ValueError:
+                raise ApiError("Backend trả về dữ liệu không hợp lệ")
+
+        except requests.RequestException as e:
+            raise ApiError(f"Không thể kết nối đến máy chủ: {e}") from e
 
     # resource: "articles" | "categories" | "authors"
     def list(self, resource: str, **params):
-        # TODO: GET /{resource}
-        raise NotImplementedError
+        return self._request(
+            "GET",
+            resource,
+            params=params
+        )
 
     def get(self, resource: str, item_id: int):
-        # TODO: GET /{resource}/{id}
-        raise NotImplementedError
+        return self._request(
+            "GET",
+            f"{resource}/{item_id}"
+        )
 
     def create(self, resource: str, data: dict):
-        # TODO: POST /{resource}
-        raise NotImplementedError
+        return self._request(
+            "POST",
+            resource,
+            json=data
+        )
 
     def update(self, resource: str, item_id: int, data: dict):
-        # TODO: PUT /{resource}/{id}
-        raise NotImplementedError
+        return self._request(
+            "PUT",
+            f"{resource}/{item_id}",
+            json=data
+        )
 
     def delete(self, resource: str, item_id: int):
-        # TODO: DELETE /{resource}/{id}
-        raise NotImplementedError
+        return self._request(
+            "DELETE",
+            f"{resource}/{item_id}"
+        )

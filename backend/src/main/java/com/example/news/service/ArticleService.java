@@ -7,6 +7,12 @@ import com.example.news.repository.ArticleRepository;
 import com.example.news.repository.AuthorRepository;
 import com.example.news.repository.CategoryRepository;
 import org.springframework.stereotype.Service;
+import com.example.news.exception.NotFoundException;
+import com.example.news.model.Article;
+import com.example.news.model.Author;
+import com.example.news.model.Category;
+import com.example.news.dto.ArticleEvent;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -27,30 +33,63 @@ public class ArticleService {
     }
 
     // TODO: thêm @Transactional(readOnly = true) cho các hàm đọc (vì quan hệ LAZY)
+    @Transactional(readOnly = true)
     public List<ArticleResponse> findAll(Long categoryId) {
-        // TODO: categoryId == null -> lấy tất cả, ngược lại lọc theo chuyên mục
-        throw new UnsupportedOperationException("TODO");
+        if (categoryId == null) {
+            return articles.findAll().stream().map(ArticleResponse::from).toList();
+        }
+
+        return articles.findById(categoryId).stream().map(ArticleResponse::from).toList();
     }
 
+    @Transactional(readOnly = true)
     public ArticleResponse findById(Long id) {
-        // TODO: không thấy -> ném NotFoundException
-        throw new UnsupportedOperationException("TODO");
+        Article article = articles.findById(id).orElseThrow(() -> new NotFoundException("bài viết", id));
+
+        return ArticleResponse.from(article);
     }
 
-    // TODO: @Transactional
+    @Transactional
     public ArticleResponse create(ArticleRequest req) {
-        // TODO 1: tìm Category, Author theo id (không thấy -> NotFoundException)
-        // TODO 2: lưu Article vào DB
-        // TODO 3: producer.sendArticleCreated(ArticleEvent.created(...))
-        throw new UnsupportedOperationException("TODO");
+
+        Category category = categories.findById(req.categoryId()).orElseThrow(() ->new NotFoundException("Chuyên mục", req.categoryId()));
+
+        Author author = authors.findById(req.authorId()).orElseThrow(() ->new NotFoundException("Tác giả", req.authorId()));
+        Article article = new Article();
+        article.setTitle(req.title());
+        article.setContent(req.content());
+        article.setCategory(category);
+        article.setAuthor(author);
+
+        Article saved = articles.save(article);
+
+        producer.sendArticleCreated(ArticleEvent.created(saved));
+
+        return ArticleResponse.from(saved);
     }
 
+    @Transactional
     public ArticleResponse update(Long id, ArticleRequest req) {
-        // TODO
-        throw new UnsupportedOperationException("TODO");
+        Article article = articles.findById(id).orElseThrow(() -> new NotFoundException("Bài viết", id));
+
+        Category category = categories.findById(req.categoryId()).orElseThrow(() -> new NotFoundException("Chuyên mục", req.categoryId()));
+
+        Author author = authors.findById(req.authorId()).orElseThrow(() -> new NotFoundException("Tác giả", req.authorId()));
+
+        article.setTitle(req.title());
+        article.setContent(req.content());
+        article.setCategory(category);
+        article.setAuthor(author);
+
+        Article updated = articles.save(article);
+
+        return ArticleResponse.from(updated);
     }
 
+    @Transactional
     public void delete(Long id) {
-        // TODO
+        Article article = articles.findById(id).orElseThrow(() -> new NotFoundException("Bài viết", id));
+
+        articles.delete(article);
     }
 }

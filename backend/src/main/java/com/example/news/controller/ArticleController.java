@@ -21,32 +21,28 @@ public class ArticleController {
 
     @GetMapping
     public List<ArticleResponse> list(@RequestParam(required = false) Long categoryId) {
-        // TODO: gọi service
-        throw new UnsupportedOperationException("TODO");
+        return service.findAll(categoryId);
     }
 
     @GetMapping("/{id}")
     public ArticleResponse get(@PathVariable Long id) {
-        // TODO
-        throw new UnsupportedOperationException("TODO");
+        return service.findById(id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ArticleResponse create(@Valid @RequestBody ArticleRequest req) {
-        // TODO
-        throw new UnsupportedOperationException("TODO");
+        return service.create(req);
     }
 
     @PutMapping("/{id}")
     public ArticleResponse update(@PathVariable Long id, @Valid @RequestBody ArticleRequest req) {
-        // TODO
-        throw new UnsupportedOperationException("TODO");
+        return service.update(id, req);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
-        // TODO
+        service.delete(id);
     }
 }

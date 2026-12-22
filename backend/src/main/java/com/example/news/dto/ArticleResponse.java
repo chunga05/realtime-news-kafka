@@ -16,7 +16,16 @@ public record ArticleResponse(
         LocalDateTime updatedAt) {
 
     public static ArticleResponse from(Article a) {
-        // TODO: chuyển Article (entity) thành ArticleResponse
-        throw new UnsupportedOperationException("TODO");
+        return new ArticleResponse(
+                a.getId(),
+                a.getTitle(),
+                a.getContent(),
+                a.getCategory().getId(),
+                a.getCategory().getName(),
+                a.getAuthor().getId(),
+                a.getAuthor().getName(),
+                a.getCreatedAt(),
+                a.getUpdatedAt()
+        );
     }
 }

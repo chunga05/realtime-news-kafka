@@ -14,19 +14,21 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<Map<String, String>> notFound(NotFoundException e) {
-        // TODO: trả HTTP 404
-        throw new UnsupportedOperationException("TODO");
+        return ResponseEntity.status(404).body(Map.of("message", e.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> invalid(MethodArgumentNotValidException e) {
-        // TODO: trả HTTP 400, gộp các thông báo lỗi validate
-        throw new UnsupportedOperationException("TODO");
+        String message = e.getBindingResult().getFieldErrors().stream()
+                .map(err -> err.getField() + ": " + err.getDefaultMessage())
+                .reduce((a, b) -> a + "; " + b)
+                .orElse("Dữ liệu không hợp lệ");
+
+        return ResponseEntity.badRequest().body(Map.of("message", message));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> conflict(DataIntegrityViolationException e) {
-        // TODO: trả HTTP 409 (trùng dữ liệu / đang được sử dụng)
-        throw new UnsupportedOperationException("TODO");
+        return ResponseEntity.status(409).body(Map.of("message", "Dữ liệu xung đột: " + e.getMostSpecificCause().getMessage()));
     }
 }
