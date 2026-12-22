@@ -6,6 +6,9 @@ Luồng nền chỉ bỏ dữ liệu vào queue.Queue; luồng giao diện gọi
 """
 import queue
 import threading
+import json
+
+import requests
 
 
 class RealtimeClient:
@@ -16,34 +19,101 @@ class RealtimeClient:
         self._thread = None
         self._news_listeners = []
         self._status_listeners = []
+        self._listeners_lock = threading.Lock()
         self.status = "Đang kết nối..."
 
     def subscribe(self, on_news, on_status=None):
-        # TODO: đăng ký hàm callback nhận tin mới (và trạng thái kết nối)
-        pass
+        with self._listeners_lock:
+            if on_news not in self._news_listeners:
+                self._news_listeners.append(on_news)
+            if on_status is not None and on_status not in self._status_listeners:
+                self._status_listeners.append(on_status)
+
+        if on_status is not None:
+            on_status(self.status)
 
     def unsubscribe(self, on_news, on_status=None):
-        # TODO: gỡ callback (dùng khi đóng cửa sổ phụ)
-        pass
+        with self._listeners_lock:
+            if on_news in self._news_listeners:
+                self._news_listeners.remove(on_news)
+            if on_status is not None and on_status in self._status_listeners:
+                self._status_listeners.remove(on_status)
 
     def pump(self):
-        # TODO: lấy hết dữ liệu trong queue, gọi các callback tương ứng (chạy ở luồng giao diện)
-        pass
+        while True:
+            try:
+                kind, data = self._queue.get_nowait()
+            except queue.Empty:
+                break
+
+            if kind == "status":
+                self.status = data
+                with self._listeners_lock:
+                    listeners = list(self._status_listeners)
+                for callback in listeners:
+                    callback(data)
+            elif kind == "news":
+                with self._listeners_lock:
+                    listeners = list(self._news_listeners)
+                for callback in listeners:
+                    callback(data)
 
     def start(self):
-        # TODO: tạo và chạy luồng nền (daemon=True) với target=self._run
-        pass
+        if self._thread is not None and self._thread.is_alive():
+            return
+
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
 
     def stop(self):
-        # TODO
-        pass
+        self._stop.set()
 
     def _run(self):
-        # TODO: vòng lặp kết nối tới self.url bằng requests.get(..., stream=True),
-        #       mất kết nối thì chờ rồi kết nối lại
-        pass
+        while not self._stop.is_set():
+            try:
+                resp = requests.get(self.url, stream=True, timeout=(5, None))
+                resp.encoding = "utf-8"
+                if self._stop.is_set():
+                    resp.close()
+                    break
+                self._queue.put(("status", "Đã kết nối"))
+                self._read_events(resp)
+                if not self._stop.is_set():
+                    self._queue.put(("status", "Mất kết nối"))
+            except requests.RequestException as exc:
+                if not self._stop.is_set():
+                    self._queue.put(("status", f"Lỗi kết nối: {exc}"))
+
+            if not self._stop.is_set():
+                self._stop.wait(3)
 
     def _read_events(self, resp):
-        # TODO: đọc từng dòng SSE (resp.iter_lines): "event:", "data:", dòng trống = hết 1 sự kiện,
-        #       dòng bắt đầu bằng ":" là heartbeat -> bỏ qua. Đặt resp.encoding = "utf-8".
-        pass
+        event = None
+        data_lines = []
+
+        for line in resp.iter_lines(decode_unicode=True):
+            if line is None:
+                continue
+            if line.startswith(":"):
+                continue
+            if line == "":
+                if event == "news" and data_lines:
+                    data = "\n".join(data_lines)
+                    try:
+                        payload = json.loads(data)
+                    except json.JSONDecodeError:
+                        payload = None
+                        continue
+                    self._queue.put(("news", payload))
+                event = None
+                data_lines = []
+                continue
+
+            if line.startswith("event:"):
+                event = line[len("event:"):].strip()
+            elif line.startswith("data:"):
+                data = line[len("data:"):]
+                if data.startswith(" "):
+                    data = data[1:]
+                data_lines.append(data)
