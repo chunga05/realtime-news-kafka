@@ -1,5 +1,6 @@
 package com.example.news.controller;
 
+import com.example.news.exception.NotFoundException;
 import com.example.news.model.Category;
 import com.example.news.repository.CategoryRepository;
 import jakarta.validation.Valid;
@@ -20,32 +21,32 @@ public class CategoryController {
 
     @GetMapping
     public List<Category> list() {
-        // TODO
-        throw new UnsupportedOperationException("TODO");
+        return repo.findAll();
     }
 
     @GetMapping("/{id}")
     public Category get(@PathVariable Long id) {
-        // TODO: không thấy -> NotFoundException
-        throw new UnsupportedOperationException("TODO");
+        return repo.findById(id).orElseThrow(() -> new NotFoundException("Chuyên mục", id));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Category create(@Valid @RequestBody Category c) {
-        // TODO
-        throw new UnsupportedOperationException("TODO");
+        c.setId(null);
+        return repo.save(c);
     }
 
     @PutMapping("/{id}")
     public Category update(@PathVariable Long id, @Valid @RequestBody Category c) {
-        // TODO
-        throw new UnsupportedOperationException("TODO");
+        Category old = get(id);
+        old.setName(c.getName());
+        old.setDescription(c.getDescription());
+        return repo.save(old);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
-        // TODO
+        repo.delete(get(id));
     }
 }

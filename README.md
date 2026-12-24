@@ -43,7 +43,9 @@ client/
 ```bash
 docker compose up -d                   # Kafka
 cd backend && mvn spring-boot:run      # backend :8080 (H2 console: /h2-console)
-cd client && pip install -r requirements.txt && python main.py
+cd client
+python -m pip install -r requirements.txt
+py main.py
 ```
 Yêu cầu: Java 17+, Maven, Docker, Python 3.10+ (Linux: `sudo apt install python3-tk`).
 Client ở máy khác: đặt biến môi trường `NEWS_API_URL=http://<IP-backend>:8080`.

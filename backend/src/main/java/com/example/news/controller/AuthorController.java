@@ -1,5 +1,6 @@
 package com.example.news.controller;
 
+import com.example.news.exception.NotFoundException;
 import com.example.news.model.Author;
 import com.example.news.repository.AuthorRepository;
 import jakarta.validation.Valid;
@@ -20,32 +21,32 @@ public class AuthorController {
 
     @GetMapping
     public List<Author> list() {
-        // TODO
-        throw new UnsupportedOperationException("TODO");
+        return repo.findAll();
     }
 
     @GetMapping("/{id}")
     public Author get(@PathVariable Long id) {
-        // TODO: không thấy -> NotFoundException
-        throw new UnsupportedOperationException("TODO");
+        return repo.findById(id).orElseThrow(() -> new NotFoundException("Tác giả", id));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Author create(@Valid @RequestBody Author a) {
-        // TODO
-        throw new UnsupportedOperationException("TODO");
+        a.setId(null);
+        return repo.save(a);
     }
 
     @PutMapping("/{id}")
     public Author update(@PathVariable Long id, @Valid @RequestBody Author a) {
-        // TODO
-        throw new UnsupportedOperationException("TODO");
+        Author old = get(id);
+        old.setName(a.getName());
+        old.setEmail(a.getEmail());
+        return repo.save(old);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
-        // TODO
+        repo.delete(get(id));
     }
 }
