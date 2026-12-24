@@ -22,23 +22,56 @@ class App(tk.Tk):
         self.api = NewsApi()
         self.realtime = RealtimeClient(config.STREAM_URL)
 
-        # TODO: tạo ttk.Notebook với các tab: Tin mới (LivePanel), Bài viết (ArticleTab),
-        #       Chuyên mục, Tác giả (SimpleCrudTab)
-        # TODO: menu "Cửa sổ" > "Mở cửa sổ tin mới" -> self.open_live_window
-        # TODO: self.realtime.start() và gọi self._pump() định kỳ bằng self.after(...)
-        # TODO: protocol("WM_DELETE_WINDOW") -> self._close
+        notebook = ttk.Notebook(self)
+        notebook.pack(fill="both", expand=True)
+
+        live = LivePanel(notebook, self.realtime, show_toast=True)
+        notebook.add(live, text="Tin mới")
+
+        articles = ArticleTab(notebook, self.api)
+        notebook.add(articles, text="Bài viết")
+
+        categories = SimpleCrudTab(
+            notebook,
+            self.api,
+            "categories",
+            [("id", "ID", 60), ("name", "Tên chuyên mục", 300)],
+            [("name", "Tên chuyên mục")],
+        )
+        notebook.add(categories, text="Chuyên mục")
+
+        authors = SimpleCrudTab(
+            notebook,
+            self.api,
+            "authors",
+            [("id", "ID", 60), ("name", "Tên tác giả", 300)],
+            [("name", "Tên tác giả")],
+        )
+        notebook.add(authors, text="Tác giả")
+
+        menubar = tk.Menu(self)
+        window_menu = tk.Menu(menubar, tearoff=False)
+        window_menu.add_command(label="Mở cửa sổ tin mới", command=self.open_live_window)
+        menubar.add_cascade(label="Cửa sổ", menu=window_menu)
+        self.config(menu=menubar)
+
+        self.realtime.start()
+        self._pump()
+        self.protocol("WM_DELETE_WINDOW", self._close)
 
     def _pump(self):
-        # TODO: self.realtime.pump() rồi tự lên lịch gọi lại
-        pass
+        self.realtime.pump()
+        self.after(150, self._pump)
 
     def open_live_window(self):
-        # TODO: tk.Toplevel chứa một LivePanel
-        pass
+        win = tk.Toplevel(self)
+        win.title("Tin mới realtime")
+        panel = LivePanel(win, self.realtime, show_toast=False)
+        panel.pack(fill="both", expand=True)
 
     def _close(self):
-        # TODO: dừng realtime rồi destroy()
-        pass
+        self.realtime.stop()
+        self.destroy()
 
 
 if __name__ == "__main__":

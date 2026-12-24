@@ -12,7 +12,7 @@ class ArticleTab(ttk.Frame):
         self.selected_id = None
         self.category_map, self.author_map = {}, {}
 
-        table_frame = ttk.Frame(self,text="Danh sách bài viết", padding=8)
+        table_frame = ttk.LabelFrame(self,text="Danh sách bài viết", padding=8)
         table_frame.pack(fill=tk.BOTH, expand=True, pady = (0,10))
 
         columns = ("id", "title", "categoryName", "authorName", "createdAt")
@@ -41,7 +41,7 @@ class ArticleTab(ttk.Frame):
 
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-        self.tree.bind("<<TreeviewSelect>>", self.on_tree_select)
+        self.tree.bind("<<TreeviewSelect>>", self.on_select)
 
         form = ttk.LabelFrame(self, text="Thông tin bài viết", padding=10)
         form.pack(fill="x", pady=(0, 10))
