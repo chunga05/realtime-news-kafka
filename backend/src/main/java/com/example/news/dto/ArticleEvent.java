@@ -3,38 +3,39 @@ package com.example.news.dto;
 import com.example.news.model.Article;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
-/** Nội dung message gửi lên Kafka (sẽ được chuyển thành JSON). */
 public record ArticleEvent(
-        String type,
-        Long id,
-        String title,
-        String summary,
-        String category,
-        String author,
-        LocalDateTime createdAt) {
+        String eventId,
+        String eventType,
+        LocalDateTime occurredAt,
+        Long articleId,
+        ArticleResponse article) {
 
-    public static ArticleEvent created(Article a) {
-        if (a == null) {
-            return new ArticleEvent("ARTICLE_CREATED", null, null, "", null, null, null);
+    public static ArticleEvent created(Article article) {
+        return forArticle("ARTICLE_CREATED", article);
+    }
+
+    public static ArticleEvent updated(Article article) {
+        return forArticle("ARTICLE_UPDATED", article);
+    }
+
+    public static ArticleEvent deleted(Article article) {
+        return forArticle("ARTICLE_DELETED", article);
+    }
+
+    private static ArticleEvent forArticle(String eventType, Article article) {
+        if (article == null) {
+            return new ArticleEvent(UUID.randomUUID().toString(), eventType,
+                    LocalDateTime.now(), null, null);
         }
 
-        String content = a.getContent();
-        String summary = content == null ? "" : content.trim();
-        if (summary.length() > 150) {
-            summary = summary.substring(0, 150) + "...";
-        }
-
-        String category = a.getCategory() == null ? null : a.getCategory().getName();
-        String author = a.getAuthor() == null ? null : a.getAuthor().getName();
-
+        ArticleResponse response = ArticleResponse.from(article);
         return new ArticleEvent(
-                "ARTICLE_CREATED",
-                a.getId(),
-                a.getTitle(),
-                summary,
-                category,
-                author,
-                a.getCreatedAt());
+                UUID.randomUUID().toString(),
+                eventType,
+                LocalDateTime.now(),
+                article.getId(),
+                response);
     }
 }

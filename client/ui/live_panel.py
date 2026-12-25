@@ -14,7 +14,11 @@ class LivePanel(ttk.Frame):
         topbar.pack(fill="x")
 
         self.status_var = tk.StringVar(value=realtime.status)
+        self.last_event_var = tk.StringVar(value="Lần nhận cuối: chưa có")
+        self.reconnect_var = tk.StringVar(value="Reconnect: 0")
         ttk.Label(topbar, textvariable=self.status_var).pack(side="left")
+        ttk.Label(topbar, textvariable=self.last_event_var).pack(side="left", padx=(12, 0))
+        ttk.Label(topbar, textvariable=self.reconnect_var).pack(side="left", padx=(12, 0))
         ttk.Button(topbar, text="Xóa danh sách", command=self._clear).pack(side="right")
 
         table_frame = ttk.Frame(self)
@@ -48,20 +52,24 @@ class LivePanel(ttk.Frame):
 
     def _on_status(self, status):
         self.status_var.set(status)
+        self.reconnect_var.set(f"Reconnect: {self.realtime.reconnect_count}")
 
     def _on_destroy(self, event):
         if event.widget is self:
             self.realtime.unsubscribe(self.on_news, self._on_status)
 
     def on_news(self, event: dict):
-        title = event.get("title") or ""
-        category = event.get("category") or ""
-        author = event.get("author") or ""
+        article = event.get("article") or {}
+        title = article.get("title") or ""
+        category = article.get("categoryName") or ""
+        author = article.get("authorName") or ""
+        event_type = event.get("eventType") or ""
         received_at = datetime.now().strftime("%H:%M:%S")
+        self.last_event_var.set(f"Lần nhận cuối: {received_at}")
         self.tree.insert(
             "",
             0,
-            values=(received_at, title, category, author),
+            values=(received_at, f"[{event_type}] {title}", category, author),
         )
 
         if self.show_toast:

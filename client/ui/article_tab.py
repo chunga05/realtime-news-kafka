@@ -11,9 +11,23 @@ class ArticleTab(ttk.Frame):
         self.api = api
         self.selected_id = None
         self.category_map, self.author_map = {}, {}
+        filters = ttk.Frame(self)
+        filters.pack(fill="x", pady=(0, 8))
+        ttk.Label(filters, text="Từ khóa:").pack(side="left")
+        self.keyword_entry = ttk.Entry(filters, width=24)
+        self.keyword_entry.pack(side="left", padx=(4, 12))
+        ttk.Label(filters, text="Chuyên mục:").pack(side="left")
+        self.filter_category_combo = ttk.Combobox(filters, state="readonly", width=18)
+        self.filter_category_combo.pack(side="left", padx=(4, 12))
+        ttk.Label(filters, text="Tác giả:").pack(side="left")
+        self.filter_author_combo = ttk.Combobox(filters, state="readonly", width=18)
+        self.filter_author_combo.pack(side="left", padx=(4, 12))
+        ttk.Button(filters, text="Tìm", command=self.search).pack(side="left")
 
         table_frame = ttk.LabelFrame(self,text="Danh sách bài viết", padding=8)
         table_frame.pack(fill=tk.BOTH, expand=True, pady = (0,10))
+        self.status_var = tk.StringVar(value="Đang tải...")
+        ttk.Label(table_frame, textvariable=self.status_var).pack(anchor="w")
 
         columns = ("id", "title", "categoryName", "authorName", "createdAt")
 
@@ -108,10 +122,6 @@ class ArticleTab(ttk.Frame):
             buttons, text="Làm mới", command=self.refresh
         ).pack(side="left", padx=5)
 
-        ttk.Button(
-            buttons, text="Xóa form", command=self.clear_form
-        ).pack(side="left", padx=5)
-
         self.load_lookups()
         self.refresh()
 
@@ -136,13 +146,29 @@ class ArticleTab(ttk.Frame):
 
             self.category_combo["values"] = list(self.category_map.keys())
             self.author_combo["values"] = list(self.author_map.keys())
+            self.filter_category_combo["values"] = ["Tất cả"] + list(self.category_map.keys())
+            self.filter_author_combo["values"] = ["Tất cả"] + list(self.author_map.keys())
+            self.filter_category_combo.set("Tất cả")
+            self.filter_author_combo.set("Tất cả")
 
         except ApiError as e:
             messagebox.showerror("Lỗi", str(e))
 
     def refresh(self, keep_form=False):
+        self.status_var.set("Đang tải...")
         try:
-            articles = self.api.list("articles")
+            category = self.filter_category_combo.get()
+            author = self.filter_author_combo.get()
+            category_id = self.category_map.get(category)
+            author_id = self.author_map.get(author)
+            data = self.api.list_articles(
+                keyword=self.keyword_entry.get().strip() or None,
+                category_id=category_id,
+                author_id=author_id,
+                page=0,
+                size=100)
+            articles = data["items"]
+            self.status_var.set("Không có bài viết." if not articles else "")
             self.tree.delete(*self.tree.get_children())
             for article in articles:
                 self.tree.insert(
@@ -158,7 +184,11 @@ class ArticleTab(ttk.Frame):
             if not keep_form:
                 self.clear_form()
         except ApiError as e:
+            self.status_var.set("Lỗi tải dữ liệu.")
             messagebox.showerror("Lỗi", str(e))
+
+    def search(self):
+        self.refresh()
 
     def on_select(self, event=None):
         selected = self.tree.selection()

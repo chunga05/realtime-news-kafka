@@ -1,43 +1,45 @@
-# Khung dự án: Hệ thống quản lý tin tức và thông báo thời gian thực
-Spring Boot + Spring Kafka (backend) và Tkinter (client). Đây là **khung**: các file `TODO` là phần nhóm tự code.
+# Hệ thống quản lý tin tức và thông báo thời gian thực
+Spring Boot + Spring Kafka (backend) và Tkinter (client). Giai đoạn 1 đã hoàn thiện nền tảng CRUD bài viết, dữ liệu mẫu và README mô tả trạng thái thực tế.
 
 ## Kiến trúc
 ```
 Tkinter --REST--> Spring Boot --JPA--> H2
                      | Producer (KafkaTemplate)
                      v
-              Kafka topic "news.article.created"
+              Kafka topic "news.article.events"
                      | Consumer (@KafkaListener)
                      v
                   SseHub --SSE /api/stream--> Tkinter client 1, 2, 3...
 ```
 
-## Cấu trúc và việc cần làm
+## Cấu trúc và trạng thái
 ```
 docker-compose.yml          # Kafka 1 node (đã có sẵn, dùng được ngay)
 backend/
-  pom.xml, application.properties          # đã cấu hình sẵn
-  .../model/        Author, Category, Article     TODO: getter/setter, @PrePersist/@PreUpdate
-  .../repository/   3 interface JPA               (đã có)
-  .../dto/          ArticleRequest (có sẵn), ArticleResponse.from, ArticleEvent.created   TODO
-  .../service/      ArticleService                TODO: CRUD + gọi Producer khi tạo bài
-  .../kafka/        KafkaTopicConfig, NewsProducer, NewsConsumer   TODO: phần trọng tâm của đề
-  .../sse/          SseHub                        TODO: subscribe, broadcast
-  .../controller/   Article/Category/Author/StreamController       TODO: gọi service/repo
-  .../exception/    NotFoundException (có sẵn), ApiExceptionHandler   TODO
+  pom.xml, application.properties          # cấu hình backend và Kafka
+  .../model/        Author, Category, Article
+  .../repository/   repository JPA
+  .../dto/          request/response và article event hiện tại
+  .../service/      CRUD bài viết
+  .../kafka/        cấu hình, producer và consumer
+  .../sse/          broadcast SSE
+  .../controller/   REST và stream endpoint
+  .../exception/    xử lý not-found và API error
 client/
-  config.py, requirements.txt                    # có sẵn
-  api.py            TODO: gọi REST bằng requests
-  realtime.py       TODO: luồng nền nhận SSE + queue
-  ui/               TODO: SimpleCrudTab, ArticleTab, LivePanel
-  main.py           TODO: ghép các tab thành cửa sổ chính
+  config.py, requirements.txt
+  api.py, realtime.py
+  ui/               các tab CRUD và realtime
+  main.py           cửa sổ chính
 ```
 
-## Thứ tự gợi ý
-1. Model + Controller/Service CRUD, thử bằng `curl` hoặc Postman.
-2. `KafkaTopicConfig` -> `NewsProducer` -> `NewsConsumer` (xem log để thấy message đi qua Kafka).
-3. `SseHub` + `StreamController`, thử bằng `curl -N localhost:8080/api/stream`.
-4. Client: `api.py` -> các tab CRUD -> `realtime.py` + `LivePanel`.
+## Trạng thái giai đoạn 1
+- CRUD bài viết được kiểm tra qua validation và xử lý không tìm thấy.
+- Danh sách bài viết có thể lọc theo chuyên mục và được sắp xếp mới nhất trước.
+- Danh sách chuyên mục/tác giả được sắp xếp mới nhất trước.
+- Backend tự tạo dữ liệu mẫu chuyên mục, tác giả và bài viết khi database H2 trống.
+- README mô tả trạng thái hiện tại thay vì các TODO khung dự án.
+
+Database H2 là in-memory, Kafka chạy một node theo `docker-compose.yml`, và SSE lưu subscriber trong memory.
 
 ## Chạy
 ```bash
@@ -50,10 +52,24 @@ py main.py
 Yêu cầu: Java 17+, Maven, Docker, Python 3.10+ (Linux: `sudo apt install python3-tk`).
 Client ở máy khác: đặt biến môi trường `NEWS_API_URL=http://<IP-backend>:8080`.
 
-## API cần làm
+## Test
+```bash
+cd backend && mvn test
+cd ../client && python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+## Giao diện
+- Giao diện hỗ trợ theme sáng/tối; lựa chọn được lưu tại `client/theme.json`.
+- Shortcut: `Ctrl+L` (light), `Ctrl+D` (dark), `Ctrl+R` (làm mới tab hiện tại).
+- Các thao tác xóa bài viết yêu cầu xác nhận.
+- Tab Bài viết hiển thị danh sách không phân trang.
+- Event Monitor là tab realtime duy nhất; tab Tin mới đã được bỏ.
+
+## API hiện tại
 | Method | URL |
 |---|---|
-| GET, POST | `/api/articles` (GET có `?categoryId=`) |
+| GET, POST | `/api/articles` (GET hỗ trợ `keyword`, `categoryId`, `authorId`, `page`, `size`, `sort`) |
 | GET, PUT, DELETE | `/api/articles/{id}` |
 | GET, POST, PUT, DELETE | `/api/categories[/{id}]`, `/api/authors[/{id}]` |
 | GET | `/api/stream` (SSE) |
+| GET | `/api/dashboard/stats` |

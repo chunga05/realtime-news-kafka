@@ -10,7 +10,7 @@ import org.springframework.kafka.config.TopicBuilder;
 public class KafkaTopicConfig {
 
     @Bean
-    public NewTopic articleCreatedTopic(@Value("${app.kafka.topic.article-created}") String name) {
+    public NewTopic articleEventsTopic(@Value("${app.kafka.topic.article-events}") String name) {
         return TopicBuilder.name(name).partitions(1).replicas(1).build();
     }
 }

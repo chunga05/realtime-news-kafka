@@ -21,7 +21,7 @@ public class AuthorController {
 
     @GetMapping
     public List<Author> list() {
-        return repo.findAll();
+        return repo.findAllByOrderByCreatedAtDesc();
     }
 
     @GetMapping("/{id}")

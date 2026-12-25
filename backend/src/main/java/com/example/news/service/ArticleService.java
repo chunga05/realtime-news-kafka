@@ -2,6 +2,7 @@ package com.example.news.service;
 
 import com.example.news.dto.ArticleRequest;
 import com.example.news.dto.ArticleResponse;
+import com.example.news.dto.PageResponse;
 import com.example.news.kafka.NewsProducer;
 import com.example.news.repository.ArticleRepository;
 import com.example.news.repository.AuthorRepository;
@@ -13,6 +14,8 @@ import com.example.news.model.Author;
 import com.example.news.model.Category;
 import com.example.news.dto.ArticleEvent;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
 
 import java.util.List;
 
@@ -32,14 +35,22 @@ public class ArticleService {
         this.producer = producer;
     }
 
-    // TODO: thêm @Transactional(readOnly = true) cho các hàm đọc (vì quan hệ LAZY)
     @Transactional(readOnly = true)
     public List<ArticleResponse> findAll(Long categoryId) {
-        if (categoryId == null) {
-            return articles.findAll().stream().map(ArticleResponse::from).toList();
-        }
+        List<Article> result = categoryId == null
+                ? articles.findAllByOrderByCreatedAtDesc()
+                : articles.findByCategoryIdOrderByCreatedAtDesc(categoryId);
+        return result.stream().map(ArticleResponse::from).toList();
+    }
 
-        return articles.findById(categoryId).stream().map(ArticleResponse::from).toList();
+    @Transactional(readOnly = true)
+    public PageResponse<ArticleResponse> search(String keyword, Long categoryId, Long authorId,
+                                                Pageable pageable) {
+        String normalizedKeyword = keyword == null || keyword.isBlank() ? null : keyword.trim();
+        Page<ArticleResponse> responsePage = articles
+                .search(normalizedKeyword, categoryId, authorId, pageable)
+                .map(ArticleResponse::from);
+        return PageResponse.from(responsePage);
     }
 
     @Transactional(readOnly = true)
@@ -82,6 +93,7 @@ public class ArticleService {
         article.setAuthor(author);
 
         Article updated = articles.save(article);
+        producer.sendArticleUpdated(ArticleEvent.updated(updated));
 
         return ArticleResponse.from(updated);
     }
@@ -90,6 +102,7 @@ public class ArticleService {
     public void delete(Long id) {
         Article article = articles.findById(id).orElseThrow(() -> new NotFoundException("Bài viết", id));
 
+        producer.sendArticleDeleted(ArticleEvent.deleted(article));
         articles.delete(article);
     }
 }

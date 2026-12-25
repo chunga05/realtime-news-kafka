@@ -31,6 +31,10 @@ class NewsApi:
                 except (ValueError, AttributeError):
                     message = response.text
 
+                if not message or message == response.text and (
+                        isinstance(message, str) and '"timestamp"' in message):
+                    message = f"Lỗi máy chủ nội bộ (HTTP {response.status_code})"
+
                 if not message:
                     message = f"Lỗi HTTP {response.status_code}"
 
@@ -54,6 +58,24 @@ class NewsApi:
             resource,
             params=params
         )
+
+    def list_articles(self, keyword=None, category_id=None, author_id=None,
+                      page=0, size=20, sort="createdAt,desc"):
+        params = {
+            "page": page,
+            "size": size,
+            "sort": sort,
+        }
+        if keyword:
+            params["keyword"] = keyword
+        if category_id is not None:
+            params["categoryId"] = category_id
+        if author_id is not None:
+            params["authorId"] = author_id
+        return self._request("GET", "articles", params=params)
+
+    def dashboard_stats(self):
+        return self._request("GET", "dashboard/stats")
 
     def get(self, resource: str, item_id: int):
         return self._request(

@@ -7,11 +7,17 @@ Luồng nền chỉ bỏ dữ liệu vào queue.Queue; luồng giao diện gọi
 import queue
 import threading
 import json
+from datetime import datetime
 
 import requests
 
 
 class RealtimeClient:
+    CONNECTED = "CONNECTED"
+    RECONNECTING = "RECONNECTING"
+    DISCONNECTED = "DISCONNECTED"
+    ERROR = "ERROR"
+
     def __init__(self, url: str):
         self.url = url
         self._queue = queue.Queue()
@@ -20,7 +26,9 @@ class RealtimeClient:
         self._news_listeners = []
         self._status_listeners = []
         self._listeners_lock = threading.Lock()
-        self.status = "Đang kết nối..."
+        self.status = self.RECONNECTING
+        self.reconnect_count = 0
+        self.last_event_at = None
 
     def subscribe(self, on_news, on_status=None):
         with self._listeners_lock:
@@ -53,6 +61,7 @@ class RealtimeClient:
                 for callback in listeners:
                     callback(data)
             elif kind == "news":
+                self.last_event_at = datetime.now()
                 with self._listeners_lock:
                     listeners = list(self._news_listeners)
                 for callback in listeners:
@@ -77,15 +86,17 @@ class RealtimeClient:
                 if self._stop.is_set():
                     resp.close()
                     break
-                self._queue.put(("status", "Đã kết nối"))
+                self._queue.put(("status", self.CONNECTED))
                 self._read_events(resp)
                 if not self._stop.is_set():
-                    self._queue.put(("status", "Mất kết nối"))
-            except requests.RequestException as exc:
+                    self._queue.put(("status", self.DISCONNECTED))
+            except requests.RequestException:
                 if not self._stop.is_set():
-                    self._queue.put(("status", f"Lỗi kết nối: {exc}"))
+                    self._queue.put(("status", self.ERROR))
 
             if not self._stop.is_set():
+                self.reconnect_count += 1
+                self._queue.put(("status", self.RECONNECTING))
                 self._stop.wait(3)
 
     def _read_events(self, resp):
@@ -105,7 +116,8 @@ class RealtimeClient:
                     except json.JSONDecodeError:
                         payload = None
                         continue
-                    self._queue.put(("news", payload))
+                    if payload is not None and payload.get("eventType"):
+                        self._queue.put(("news", payload))
                 event = None
                 data_lines = []
                 continue

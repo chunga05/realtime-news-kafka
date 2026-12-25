@@ -21,7 +21,7 @@ public class CategoryController {
 
     @GetMapping
     public List<Category> list() {
-        return repo.findAll();
+        return repo.findAllByOrderByCreatedAtDesc();
     }
 
     @GetMapping("/{id}")

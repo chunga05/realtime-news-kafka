@@ -39,8 +39,7 @@ class SimpleCrudTab(ttk.Frame):
         buttons = ttk.Frame(self)
         buttons.pack(fill="x", pady=8)
         for text, cmd in [("Thêm mới", self.add), ("Cập nhật", self.update),
-                          ("Xoá", self.delete), ("Làm mới", self.refresh),
-                          ("Xoá form", self.clear_form)]:
+                          ("Xoá", self.delete), ("Làm mới", self.refresh)]:
             ttk.Button(buttons, text=text, command=cmd).pack(side="left", padx=3)
 
         self.refresh()
