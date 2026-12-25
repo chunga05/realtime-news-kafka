@@ -1,25 +1,139 @@
 package com.example.news.sse;
 
 import com.example.news.controller.StreamController;
+import com.example.news.dto.ArticleEvent;
+import com.example.news.dto.ArticleResponse;
+import com.example.news.model.StoredEvent;
+import com.example.news.repository.StoredEventRepository;
+import com.example.news.service.EventStore;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.time.LocalDateTime;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+@DataJpaTest
 class SseHubTest {
 
+    @Autowired
+    private StoredEventRepository repository;
+
+    private EventStore store;
+    private SseHub hub;
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        store = new EventStore(repository, 3, 7);
+        hub = new SseHub(store);
+        mvc = MockMvcBuilders.standaloneSetup(new StreamController(hub)).build();
+    }
+
     @Test
-    void sendsCommentImmediatelyThenBroadcastsNews() throws Exception {
-        SseHub hub = new SseHub();
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new StreamController(hub)).build();
+    void newClientGetsCursorButNoOldEvents() throws Exception {
+        save("e1", 1L);
 
-        var response = mvc.perform(get("/api/stream")).andReturn().getResponse();
-        assertEquals(":connected", response.getContentAsString().trim());
+        String body = connect(null, null).getContentAsString();
 
-        hub.broadcast("{}");
-        assertTrue(response.getContentAsString().contains("event:news\ndata:{}"));
+        assertTrue(body.contains(":connected"));
+        assertTrue(body.contains("id:e1"));
+        assertFalse(body.contains("event:news"));
+    }
+
+    @Test
+    void reconnectingClientGetsOnlyMissedEventsInOrder() throws Exception {
+        save("e1", 1L);
+        save("e2", 1L);
+        save("e3", 1L);
+
+        String body = connect("e1", null).getContentAsString();
+
+        assertFalse(body.contains("payload-e1"));
+        assertTrue(body.indexOf("payload-e2") > 0);
+        assertTrue(body.indexOf("payload-e3") > body.indexOf("payload-e2"));
+    }
+
+    @Test
+    void unknownCursorReplaysNewestEventsUpToLimit() throws Exception {
+        for (int i = 1; i <= 5; i++) {
+            save("e" + i, 1L);
+        }
+
+        String body = connect("none", null).getContentAsString();
+
+        assertFalse(body.contains("payload-e2"));
+        assertTrue(body.contains("payload-e3"));
+        assertTrue(body.contains("payload-e5"));
+    }
+
+    @Test
+    void categoryFilterAppliesToLiveAndReplayedEventsButAdvancesCursor() throws Exception {
+        save("e1", 1L);
+        save("e2", 2L);
+        MockHttpServletResponse response = connect("none", 1L);
+
+        hub.broadcast(save("e3", 2L));
+        hub.broadcast(save("e4", 1L));
+
+        String body = response.getContentAsString();
+        assertTrue(body.contains("payload-e1"));
+        assertFalse(body.contains("payload-e2"));
+        assertFalse(body.contains("payload-e3"));
+        assertTrue(body.contains("id:e3"));
+        assertTrue(body.contains("payload-e4"));
+    }
+
+    @Test
+    void pingReachesConnectedClients() throws Exception {
+        MockHttpServletResponse response = connect(null, null);
+
+        hub.ping();
+
+        assertTrue(response.getContentAsString().contains(":ping"));
+    }
+
+    @Test
+    void redeliveredEventIsStoredOnce() {
+        assertEquals(save("e1", 1L).getId(), save("e1", 1L).getId());
+        assertEquals(1, repository.count());
+    }
+
+    @Test
+    void cleanupKeepsRecentEvents() {
+        save("e1", 1L);
+
+        store.deleteExpired();
+        assertEquals(1, repository.count());
+
+        repository.deleteStoredBefore(LocalDateTime.now().plusSeconds(1));
+        assertEquals(0, repository.count());
+    }
+
+    private StoredEvent save(String eventId, Long categoryId) {
+        ArticleResponse article = new ArticleResponse(
+                10L, "Tin", "Nội dung", categoryId, "A", 1L, "B", null, null);
+        return store.save(new ArticleEvent(eventId, "ARTICLE_CREATED", null, 10L, article),
+                "payload-" + eventId);
+    }
+
+    private MockHttpServletResponse connect(String lastEventId, Long categoryId) throws Exception {
+        MockHttpServletRequestBuilder request = get("/api/stream");
+        if (lastEventId != null) {
+            request.header("Last-Event-ID", lastEventId);
+        }
+        if (categoryId != null) {
+            request.param("categoryId", categoryId.toString());
+        }
+        return mvc.perform(request).andReturn().getResponse();
     }
 }

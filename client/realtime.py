@@ -7,6 +7,7 @@ Luồng nền chỉ bỏ dữ liệu vào queue.Queue; luồng giao diện gọi
 import queue
 import threading
 import json
+from collections import deque
 from datetime import datetime
 
 import requests
@@ -18,11 +19,18 @@ class RealtimeClient:
     DISCONNECTED = "DISCONNECTED"
     ERROR = "ERROR"
 
+    # Backend ping mỗi 15 giây; im lặng quá mức này nghĩa là kết nối đã chết.
+    READ_TIMEOUT = 45
+    RETRY_DELAY = 3
+
     def __init__(self, url: str):
         self.url = url
         self._queue = queue.Queue()
         self._stop = threading.Event()
-        self._thread = None
+        self._stream_lock = threading.Lock()
+        self._last_event_id = None
+        self._seen_ids = deque(maxlen=1000)
+        self.category_id = None
         self._news_listeners = []
         self._status_listeners = []
         self._listeners_lock = threading.Lock()
@@ -68,64 +76,91 @@ class RealtimeClient:
                     callback(data)
 
     def start(self):
-        if self._thread is not None and self._thread.is_alive():
-            return
-
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
+        """Mở kết nối mới; kết nối cũ (nếu có) bị bỏ."""
+        with self._stream_lock:
+            self._stop.set()
+            self._stop = stop = threading.Event()
+        threading.Thread(target=self._run, args=(stop,), daemon=True).start()
 
     def stop(self):
-        self._stop.set()
+        with self._stream_lock:
+            self._stop.set()
 
-    def _run(self):
-        while not self._stop.is_set():
+    def set_category(self, category_id):
+        """Chỉ nhận tin của một chuyên mục (None = tất cả)."""
+        if category_id == self.category_id:
+            return
+        self.category_id = category_id
+        self._queue.put(("status", self.RECONNECTING))
+        # Luồng cũ có thể đang chờ dữ liệu; nó tự thoát ở ping kế tiếp.
+        self.start()
+
+    def _emit(self, stop, kind, data):
+        """Luồng đã bị thay thế thì không được báo gì thêm."""
+        with self._stream_lock:
+            if not stop.is_set():
+                self._queue.put((kind, data))
+
+    def _run(self, stop):
+        while not stop.is_set():
             try:
-                with requests.get(self.url, stream=True, timeout=(5, None)) as resp:
+                params = {} if self.category_id is None else {"categoryId": self.category_id}
+                headers = {}
+                if self._last_event_id is not None:
+                    headers["Last-Event-ID"] = self._last_event_id
+                with requests.get(self.url, params=params, headers=headers, stream=True,
+                                  timeout=(5, self.READ_TIMEOUT)) as resp:
                     resp.raise_for_status()
-                    resp.encoding = "utf-8"
-                    if self._stop.is_set():
-                        break
-                    self._queue.put(("status", self.CONNECTED))
-                    self._read_events(resp)
-                if not self._stop.is_set():
-                    self._queue.put(("status", self.DISCONNECTED))
+                    self._emit(stop, "status", self.CONNECTED)
+                    self._read_events(resp, stop)
+                self._emit(stop, "status", self.DISCONNECTED)
             except requests.RequestException:
-                if not self._stop.is_set():
-                    self._queue.put(("status", self.ERROR))
+                self._emit(stop, "status", self.ERROR)
 
-            if not self._stop.is_set():
+            if not stop.is_set():
                 self.reconnect_count += 1
-                self._queue.put(("status", self.RECONNECTING))
-                self._stop.wait(3)
+                self._emit(stop, "status", self.RECONNECTING)
+                stop.wait(self.RETRY_DELAY)
 
-    def _read_events(self, resp):
-        event = None
-        data_lines = []
+    def _read_events(self, resp, stop):
+        event, event_id, data_lines = None, None, []
 
-        for line in resp.iter_lines(decode_unicode=True):
-            if line is None:
-                continue
-            if line.startswith(":"):
-                continue
+        # Tách dòng trên bytes: tách trên str sẽ cắt nhầm ở các ký tự như U+2028.
+        for raw_line in resp.iter_lines():
+            if stop.is_set():
+                return
+            line = raw_line.decode("utf-8", errors="replace")
             if line == "":
-                if event == "news" and data_lines:
-                    data = "\n".join(data_lines)
-                    try:
-                        payload = json.loads(data)
-                    except json.JSONDecodeError:
-                        payload = None
-                        continue
-                    if payload is not None and payload.get("eventType"):
-                        self._queue.put(("news", payload))
-                event = None
-                data_lines = []
+                self._dispatch(stop, event, event_id, "\n".join(data_lines))
+                event, event_id, data_lines = None, None, []
                 continue
 
-            if line.startswith("event:"):
-                event = line[len("event:"):].strip()
-            elif line.startswith("data:"):
-                data = line[len("data:"):]
-                if data.startswith(" "):
-                    data = data[1:]
-                data_lines.append(data)
+            field, _, value = line.partition(":")
+            value = value.removeprefix(" ")
+            if field == "event":
+                event = value
+            elif field == "id":
+                event_id = value
+            elif field == "data":
+                data_lines.append(value)
+
+    def _dispatch(self, stop, event, event_id, data):
+        payload = None
+        if event == "news" and data:
+            try:
+                payload = json.loads(data)
+            except json.JSONDecodeError:
+                pass
+
+        with self._stream_lock:
+            if stop.is_set():
+                return
+            if isinstance(payload, dict) and payload.get("eventType"):
+                seen_id = payload.get("eventId")
+                # Backend có thể gửi lại event khi client kết nối lại.
+                if seen_id is None or seen_id not in self._seen_ids:
+                    if seen_id is not None:
+                        self._seen_ids.append(seen_id)
+                    self._queue.put(("news", payload))
+            if event_id:
+                self._last_event_id = event_id

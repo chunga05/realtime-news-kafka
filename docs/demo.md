@@ -25,9 +25,10 @@ cd client; py main.py                 # Terminal 3, 4, 5: mỗi terminal một c
 | 3 | Client 1: chọn bài, sửa tiêu đề, bấm **Cập nhật** | Event Monitor có dòng vàng `ARTICLE_UPDATED` |
 | 4 | Client 1: double-click bài viết | Cửa sổ chi tiết mở ra |
 | 5 | Client 1: bấm **Xóa** và xác nhận | Event Monitor có dòng đỏ `ARTICLE_DELETED` |
-| 6 | Terminal backend: nhấn `Ctrl+C` | Client chuyển sang `RECONNECTING`, số `Reconnect` tăng dần |
-| 7 | Chạy lại backend | Client tự về `CONNECTED`, không cần mở lại |
-| 8 | Client 1: bấm **Làm mới**, đăng thêm một bài | Cả ba client lại nhận được event |
+| 6 | Client 3: chọn một chuyên mục ở ô **Theo dõi**, rồi client 1 đăng bài ở chuyên mục khác | Client 3 không nhận, client 2 vẫn nhận; sau đó chọn lại **Tất cả** |
+| 7 | Terminal backend: nhấn `Ctrl+C` | Client chuyển sang `RECONNECTING`, số `Reconnect` tăng dần |
+| 8 | Chạy lại backend | Client tự về `CONNECTED`, không cần mở lại |
+| 9 | Client 1: đăng thêm một bài | Cả ba client lại nhận được event |
 
 ## Ảnh và log đã chụp
 
@@ -50,6 +51,6 @@ Chụp từ một lần chạy với Kafka thật và ba client, thao tác do sc
 
 - **Dữ liệu trở về ban đầu khi chạy lại backend**, vì H2 lưu trong bộ nhớ. ID bài viết cũng đếm lại từ đầu.
 - **Dừng backend bằng `Ctrl+C`, không tắt ngang tiến trình.** Nếu tắt ngang, Kafka giữ chỗ của consumer cũ khoảng 45 giây, nên event đến chậm sau khi chạy lại.
-- **Không bấm Làm mới khi backend đang tắt**, vì client sẽ hiện hộp thoại lỗi kết nối.
-- **Tab Bài viết ở client khác chưa tự làm mới**; cần bấm **Làm mới**. Dashboard và Event Monitor thì tự cập nhật.
-- **Tin phát ra lúc client mất kết nối chưa được gửi bù.** Phần này thuộc giai đoạn 1 của [roadmap](../roadmap.md).
+- **Muốn demo gửi bù tin**, hãy chạy một client trên máy khác, ngắt mạng máy đó, đăng bài rồi nối lại. Tắt backend không thể hiện được phần này, vì lúc đó không đăng được bài.
+- **Rút mạng có thể mất tới 45 giây mới hiện `RECONNECTING`**, vì client chờ hết thời gian im lặng rồi mới coi kết nối là đã chết.
+- **Ảnh chụp có trước khi thêm ô Theo dõi**, nên góc trên bên phải khác đôi chút so với giao diện hiện tại.

@@ -7,6 +7,7 @@ from tkinter import ttk
 
 import config
 from api import NewsApi
+from background import TaskRunner
 from realtime import RealtimeClient
 from ui.article_tab import ArticleTab
 from ui.dashboard_tab import DashboardTab
@@ -24,10 +25,12 @@ class App(tk.Tk):
         self._apply_theme(self.theme)
 
         self.api = NewsApi()
+        self.tasks = TaskRunner()
         self.realtime = RealtimeClient(config.STREAM_URL)
         self.unread_count = 0
+        self._new_events = []
 
-        ticker = LiveTicker(self)
+        ticker = LiveTicker(self, on_follow=self.realtime.set_category)
         ticker.pack(fill="x", padx=8, pady=(6, 2))
         self.ticker = ticker
 
@@ -42,33 +45,39 @@ class App(tk.Tk):
         self.live_tab = event_monitor_tab
         self.event_monitor = monitor
 
-        dashboard = DashboardTab(notebook, self.api, self.realtime)
+        dashboard = DashboardTab(notebook, self.api, self.tasks, self.realtime)
         notebook.add(dashboard, text="Dashboard")
 
-        articles = ArticleTab(notebook, self.api)
+        articles = ArticleTab(notebook, self.api, self.tasks,
+                              on_categories=ticker.set_categories)
         notebook.add(articles, text="Bài viết")
 
         categories = SimpleCrudTab(
             notebook,
             self.api,
+            self.tasks,
             "categories",
             [("id", "ID", 60), ("name", "Tên chuyên mục", 250),
              ("description", "Mô tả", 400)],
             [("name", "Tên chuyên mục"), ("description", "Mô tả")],
-            on_changed=articles.reload_lookups,
+            on_changed=articles.reload,
         )
         notebook.add(categories, text="Chuyên mục")
 
         authors = SimpleCrudTab(
             notebook,
             self.api,
+            self.tasks,
             "authors",
             [("id", "ID", 60), ("name", "Tên tác giả", 300),
              ("email", "Email", 300)],
             [("name", "Tên tác giả"), ("email", "Email")],
-            on_changed=articles.reload_lookups,
+            on_changed=articles.reload,
         )
         notebook.add(authors, text="Tác giả")
+
+        self.dashboard, self.articles = dashboard, articles
+        self.data_tabs = (dashboard, articles, categories, authors)
 
         self.bind("<Control-l>", lambda _event: self.set_theme("light"))
         self.bind("<Control-d>", lambda _event: self.set_theme("dark"))
@@ -123,19 +132,38 @@ class App(tk.Tk):
             self.notebook.tab(
                 self.live_tab,
                 text=f"Event Monitor ({self.unread_count})")
-        self._show_toast(event)
+        # Gom các event đến dồn dập (vd. khi được gửi bù) thành một lần xử lý.
+        self._new_events.append(event)
+        if len(self._new_events) == 1:
+            self.after(300, self._handle_new_events)
+
+    def _handle_new_events(self):
+        events, self._new_events = self._new_events, []
+        self.dashboard.reload()
+        self.articles.reload()
+        self._show_toast(events)
 
     def _on_realtime_status(self, status):
         self.ticker.set_status(status, self.realtime.reconnect_count)
+        self.dashboard.set_connection(status)
+        if status == RealtimeClient.CONNECTED:
+            # Dữ liệu có thể đã đổi trong lúc mất kết nối.
+            for tab in self.data_tabs:
+                tab.reload()
 
     def _on_tab_changed(self, _event):
         if self.notebook.select() == str(self.live_tab):
             self.unread_count = 0
             self.notebook.tab(self.live_tab, text="Event Monitor")
 
-    def _show_toast(self, event):
+    def _show_toast(self, events):
+        event = events[-1]
         article = event.get("article") or {}
         title = article.get("title") or f"Bài viết #{event.get('articleId', '')}"
+        heading = event.get("eventType") or "Realtime"
+        if len(events) > 1:
+            heading = f"{len(events)} thông báo mới"
+            title = f"Mới nhất: {title}"
         toast = tk.Toplevel(self)
         toast.overrideredirect(True)
         toast.attributes("-topmost", True)
@@ -146,15 +174,17 @@ class App(tk.Tk):
         toast.geometry(f"{width}x{height}+{x}+{y}")
         ttk.Label(
             toast,
-            text=event.get("eventType") or "Realtime",
+            text=heading,
             font=("TkDefaultFont", 9, "bold"),
         ).pack(anchor="w", padx=12, pady=(10, 2))
         ttk.Label(toast, text=str(title), wraplength=296).pack(anchor="w", padx=12)
         toast.after(3000, toast.destroy)
 
     def _pump(self):
-        self.realtime.pump()
+        # Hẹn lần sau trước, để hộp thoại mở trong callback không chặn tin realtime.
         self.after(150, self._pump)
+        self.realtime.pump()
+        self.tasks.pump()
 
     def _close(self):
         self.realtime.unsubscribe(self._on_realtime_event, self._on_realtime_status)

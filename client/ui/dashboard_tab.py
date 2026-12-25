@@ -1,14 +1,13 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from api import ApiError
 from ui.article_detail_window import ArticleDetailWindow
 
 
 class DashboardTab(ttk.Frame):
-    def __init__(self, parent, api, realtime):
+    def __init__(self, parent, api, tasks, realtime):
         super().__init__(parent, padding=10)
-        self.api = api
+        self.api, self.tasks = api, tasks
         self.realtime = realtime
 
         controls = ttk.Frame(self)
@@ -44,40 +43,40 @@ class DashboardTab(ttk.Frame):
             self.tree.heading(column, text=label)
         self.tree.pack(fill="both", expand=True, pady=(8, 0))
         self.tree.bind("<Double-1>", self.open_detail)
-        self.latest_articles = []
-        self.realtime.subscribe(lambda _event: self.after(0, self.refresh), self.set_connection)
-        self.refresh()
+        self.reload()
 
     def set_connection(self, status):
         self.connection_var.set(status)
 
     def refresh(self):
         self.status_var.set("Đang tải...")
-        try:
-            data = self.api.dashboard_stats()
-            self.status_var.set("Không có bài viết mới." if not data["latestArticles"] else "")
-            self.article_var.set(str(data["articleCount"]))
-            self.category_var.set(str(data["categoryCount"]))
-            self.author_var.set(str(data["authorCount"]))
-            self.latest_articles = data["latestArticles"]
-            for item in self.tree.get_children():
-                self.tree.delete(item)
-            for article in self.latest_articles:
-                self.tree.insert("", "end", iid=str(article["id"]), values=(
-                    article["id"], article["title"],
-                    article["categoryName"], article["authorName"],
-                    article["createdAt"]))
-        except ApiError as exc:
-            self.status_var.set("Lỗi tải dashboard.")
-            messagebox.showerror("Lỗi", str(exc))
+        self.reload()
+
+    def reload(self):
+        self.tasks.run(
+            self.api.dashboard_stats,
+            self._show_stats,
+            lambda exc: self.status_var.set(f"Lỗi tải dashboard: {exc}"))
+
+    def _show_stats(self, data):
+        self.status_var.set("" if data["latestArticles"] else "Không có bài viết mới.")
+        self.article_var.set(str(data["articleCount"]))
+        self.category_var.set(str(data["categoryCount"]))
+        self.author_var.set(str(data["authorCount"]))
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        for article in data["latestArticles"]:
+            self.tree.insert("", "end", iid=str(article["id"]), values=(
+                article["id"], article["title"],
+                article["categoryName"], article["authorName"],
+                article["createdAt"]))
 
     def open_detail(self, _event=None):
         selection = self.tree.selection()
         if not selection:
             return
         article_id = int(selection[0])
-        try:
-            article = self.api.get("articles", article_id)
-            ArticleDetailWindow(self.winfo_toplevel(), article)
-        except ApiError as exc:
-            messagebox.showerror("Lỗi", str(exc))
+        self.tasks.run(
+            lambda: self.api.get("articles", article_id),
+            lambda article: ArticleDetailWindow(self.winfo_toplevel(), article),
+            lambda exc: messagebox.showerror("Lỗi", str(exc)))
