@@ -1,5 +1,5 @@
-# Kafka 1 node (chế độ KRaft - không cần Zookeeper)
-# Chạy:  docker compose up -d
+# Kafka 1 node (chế độ KRaft - không cần Zookeeper) và PostgreSQL
+# Chạy:  docker compose up -d   (cần file .env, xem .env.example)
 services:
   kafka:
     image: apache/kafka:3.8.0
@@ -18,3 +18,23 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+  postgres:
+    image: postgres:16-alpine
+    # Chỉ mở cho máy này; client kết nối qua backend, không kết nối thẳng database.
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    environment:
+      POSTGRES_DB: ${DB_NAME:-newsdb}
+      POSTGRES_USER: ${DB_USER:-news}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Hay chep .env.example thanh .env va dat DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

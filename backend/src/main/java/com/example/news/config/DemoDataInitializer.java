@@ -7,10 +7,13 @@ import com.example.news.repository.ArticleRepository;
 import com.example.news.repository.AuthorRepository;
 import com.example.news.repository.CategoryRepository;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/** Tạo dữ liệu mẫu khi database trống; bật/tắt bằng app.demo-data. */
 @Configuration
+@ConditionalOnProperty("app.demo-data")
 public class DemoDataInitializer {
 
     @Bean

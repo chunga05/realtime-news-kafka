@@ -15,11 +15,12 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
 
     List<Article> findByCategoryIdOrderByCreatedAtDesc(Long categoryId);
 
+    // cast: khi keyword là null, PostgreSQL không tự suy ra được kiểu chuỗi cho lower().
     @Query("""
             select a from Article a
             where (:keyword is null
-                   or lower(a.title) like lower(concat('%', :keyword, '%'))
-                   or lower(a.content) like lower(concat('%', :keyword, '%')))
+                   or lower(a.title) like lower(concat('%', cast(:keyword as string), '%'))
+                   or lower(a.content) like lower(concat('%', cast(:keyword as string), '%')))
               and (:categoryId is null or a.category.id = :categoryId)
               and (:authorId is null or a.author.id = :authorId)
             """)

@@ -3,7 +3,7 @@ Spring Boot + Spring Kafka (backend) và Tkinter (client). Giai đoạn 1 đã h
 
 ## Kiến trúc
 ```
-Tkinter --REST--> Spring Boot --JPA--> H2
+Tkinter --REST--> Spring Boot --JPA--> PostgreSQL
                      | Producer (KafkaTemplate)
                      v
               Kafka topic "news.article.events"
@@ -36,23 +36,43 @@ client/
 - CRUD bài viết được kiểm tra qua validation và xử lý không tìm thấy.
 - Danh sách bài viết có thể lọc theo chuyên mục và được sắp xếp mới nhất trước.
 - Danh sách chuyên mục/tác giả được sắp xếp mới nhất trước.
-- Backend tự tạo dữ liệu mẫu chuyên mục, tác giả và bài viết khi database H2 trống.
+- Backend tự tạo dữ liệu mẫu khi database trống nếu `DEMO_DATA=true`.
 - README mô tả trạng thái hiện tại thay vì các TODO khung dự án.
 
-Database H2 là in-memory, Kafka chạy một node theo `docker-compose.yml`, và SSE lưu subscriber trong memory. Event được lưu 7 ngày để gửi bù, nhưng vẫn mất khi khởi động lại backend vì H2 nằm trong bộ nhớ.
+Kafka chạy một node và SSE lưu subscriber trong memory. Event được lưu 7 ngày để gửi bù cho client mất kết nối.
 
 ## Chạy
+Yêu cầu: Java 17+, Maven, Docker, Python 3.10+ (Linux: `sudo apt install python3-tk`).
+
+1. Chép `.env.example` thành `.env` ở thư mục gốc và đổi `DB_PASSWORD`. Docker và backend cùng đọc file này; không commit nó.
+2. Khởi động Kafka và PostgreSQL:
+   ```bash
+   docker compose up -d
+   ```
+3. Chạy backend ở cổng 8080:
+   ```bash
+   cd backend
+   mvn spring-boot:run
+   ```
+
+- Dữ liệu được giữ sau khi khởi động lại. `DEMO_DATA=true` tạo dữ liệu mẫu khi database trống.
+- PostgreSQL dùng cổng 5433 trên máy để tránh trùng với bản cài sẵn ở 5432; đổi bằng `DB_PORT`.
+- Dừng nhưng giữ dữ liệu: `docker compose down`. Thêm `-v` sẽ **xóa toàn bộ dữ liệu**, dùng khi muốn làm lại từ đầu.
+- `DB_PASSWORD` chỉ có tác dụng ở lần tạo database đầu tiên. Đổi trong `.env` sau đó không đổi mật khẩu của database đã có.
+
+### Client
 ```bash
-docker compose up -d                   # Kafka
-cd backend && mvn spring-boot:run      # backend :8080 (H2 console: /h2-console)
 cd client
 python -m pip install -r requirements.txt
 py main.py
 ```
-Yêu cầu: Java 17+, Maven, Docker, Python 3.10+ (Linux: `sudo apt install python3-tk`).
 Client ở máy khác: đặt biến môi trường `NEWS_API_URL=http://<IP-backend>:8080`.
 
+### Thay đổi schema
+Schema do Flyway quản lý trong `backend/src/main/resources/db/migration`. Khi đổi entity, thêm file mới như `V2__add_article_status.sql`; không sửa file đã chạy.
+
 ## Test
+Test backend tự tạo PostgreSQL tạm bằng Testcontainers nên cần Docker đang chạy; không cần `docker compose up` và không đụng tới dữ liệu thật.
 ```bash
 cd backend && mvn test
 cd ../client && python -m unittest discover -s tests -p "test_*.py" -v

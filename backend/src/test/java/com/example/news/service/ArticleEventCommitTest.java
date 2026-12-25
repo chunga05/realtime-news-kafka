@@ -1,5 +1,6 @@
 package com.example.news.service;
 
+import com.example.news.PostgresTestConfig;
 import com.example.news.dto.ArticleEvent;
 import com.example.news.dto.ArticleRequest;
 import com.example.news.dto.ArticleResponse;
@@ -11,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -23,12 +25,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Kiểm tra event chỉ lên Kafka sau khi commit (không cần Kafka đang chạy). */
+/** Kiểm tra event chỉ lên Kafka sau khi commit (không cần Kafka, chỉ cần Docker cho PostgreSQL). */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:event-commit-test",
+        "DB_PASSWORD=set-by-testcontainers",
+        "app.demo-data=true",
         "spring.kafka.listener.auto-startup=false",
         "spring.kafka.admin.auto-create=false"
 })
+@Import(PostgresTestConfig.class)
 class ArticleEventCommitTest {
 
     @Autowired
