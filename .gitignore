@@ -5,3 +5,6 @@ __pycache__/
 .idea/
 .vscode/
 *.iml
+client/theme.json
+.env
+roadmap.md

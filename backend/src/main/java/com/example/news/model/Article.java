@@ -23,6 +23,26 @@ public class Article {
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     private Author author;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ArticleStatus status = ArticleStatus.DRAFT;
+
+    /** Tin nóng: client hiển thị nổi bật. */
+    @Column(nullable = false)
+    private boolean breaking;
+
+    /** Giờ hẹn đăng; chỉ có ý nghĩa với bài nháp. */
+    private LocalDateTime publishAt;
+
+    private LocalDateTime publishedAt;
+
+    /** Khác null nghĩa là bài đang ở thùng rác. */
+    private LocalDateTime deletedAt;
+
+    /** Tăng sau mỗi lần sửa, dùng để phát hiện hai người cùng sửa một bài. */
+    @Version
+    private Long version;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -77,9 +97,38 @@ public class Article {
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
     }
-    
 
-    // TODO: @PrePersist -> gán createdAt, updatedAt
-    // TODO: @PreUpdate  -> gán updatedAt
-    // TODO: thêm getter/setter cho các trường
+    public ArticleStatus getStatus() {
+        return status;
+    }
+    public void setStatus(ArticleStatus status) {
+        this.status = status;
+    }
+    public boolean isBreaking() {
+        return breaking;
+    }
+    public void setBreaking(boolean breaking) {
+        this.breaking = breaking;
+    }
+    public LocalDateTime getPublishAt() {
+        return publishAt;
+    }
+    public void setPublishAt(LocalDateTime publishAt) {
+        this.publishAt = publishAt;
+    }
+    public LocalDateTime getPublishedAt() {
+        return publishedAt;
+    }
+    public void setPublishedAt(LocalDateTime publishedAt) {
+        this.publishedAt = publishedAt;
+    }
+    public LocalDateTime getDeletedAt() {
+        return deletedAt;
+    }
+    public void setDeletedAt(LocalDateTime deletedAt) {
+        this.deletedAt = deletedAt;
+    }
+    public Long getVersion() {
+        return version;
+    }
 }

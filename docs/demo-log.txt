@@ -1,0 +1,32 @@
+# Lần chạy 1: nháp, hẹn giờ, đăng, sửa, lưu trữ, tin nóng, xóa
+2026-12-26T00:31:19.399+07:00  INFO com.example.news.sse.SseHub : SSE client subscribed; categoryId=null, replayed=0, current clients=1
+2026-12-26T00:31:21.799+07:00  INFO com.example.news.sse.SseHub : SSE client subscribed; categoryId=null, replayed=0, current clients=2
+2026-12-26T00:31:22.381+07:00  INFO com.example.news.sse.SseHub : SSE client subscribed; categoryId=null, replayed=0, current clients=3
+2026-12-26T00:31:23.799+07:00  INFO com.example.news.kafka.NewsProducer : Sent ARTICLE_CHANGED event to topic=news.e2e.A, partition=0, offset=0
+2026-12-26T00:31:23.827+07:00  INFO com.example.news.kafka.NewsConsumer : Received ARTICLE_CHANGED event from topic=news.e2e.A, partition=0, offset=0
+2026-12-26T00:31:26.044+07:00  INFO com.example.news.kafka.NewsProducer : Sent ARTICLE_CHANGED event to topic=news.e2e.A, partition=0, offset=1
+2026-12-26T00:31:26.056+07:00  INFO com.example.news.kafka.NewsConsumer : Received ARTICLE_CHANGED event from topic=news.e2e.A, partition=0, offset=1
+2026-12-26T00:31:26.764+07:00  INFO com.example.news.kafka.NewsProducer : Sent ARTICLE_CHANGED event to topic=news.e2e.A, partition=0, offset=2
+2026-12-26T00:31:26.774+07:00  INFO com.example.news.kafka.NewsConsumer : Received ARTICLE_CHANGED event from topic=news.e2e.A, partition=0, offset=2
+2026-12-26T00:31:31.178+07:00  INFO c.e.news.service.ScheduledPublisher : Published scheduled article id=2
+2026-12-26T00:31:31.181+07:00  INFO com.example.news.kafka.NewsProducer : Sent ARTICLE_PUBLISHED event to topic=news.e2e.A, partition=0, offset=3
+2026-12-26T00:31:31.191+07:00  INFO com.example.news.kafka.NewsConsumer : Received ARTICLE_PUBLISHED event from topic=news.e2e.A, partition=0, offset=3
+2026-12-26T00:31:33.107+07:00  INFO com.example.news.kafka.NewsProducer : Sent ARTICLE_UPDATED event to topic=news.e2e.A, partition=0, offset=4
+2026-12-26T00:31:33.119+07:00  INFO com.example.news.kafka.NewsConsumer : Received ARTICLE_UPDATED event from topic=news.e2e.A, partition=0, offset=4
+2026-12-26T00:31:33.920+07:00  INFO com.example.news.kafka.NewsProducer : Sent ARTICLE_UPDATED event to topic=news.e2e.A, partition=0, offset=5
+2026-12-26T00:31:33.929+07:00  INFO com.example.news.kafka.NewsConsumer : Received ARTICLE_UPDATED event from topic=news.e2e.A, partition=0, offset=5
+2026-12-26T00:31:34.508+07:00  INFO com.example.news.kafka.NewsProducer : Sent ARTICLE_ARCHIVED event to topic=news.e2e.A, partition=0, offset=6
+2026-12-26T00:31:34.522+07:00  INFO com.example.news.kafka.NewsConsumer : Received ARTICLE_ARCHIVED event from topic=news.e2e.A, partition=0, offset=6
+2026-12-26T00:31:35.367+07:00  INFO com.example.news.kafka.NewsProducer : Sent ARTICLE_PUBLISHED event to topic=news.e2e.A, partition=0, offset=7
+2026-12-26T00:31:35.375+07:00  INFO com.example.news.kafka.NewsConsumer : Received ARTICLE_PUBLISHED event from topic=news.e2e.A, partition=0, offset=7
+2026-12-26T00:31:36.210+07:00  INFO com.example.news.kafka.NewsProducer : Sent ARTICLE_DELETED event to topic=news.e2e.A, partition=0, offset=8
+2026-12-26T00:31:36.221+07:00  INFO com.example.news.kafka.NewsConsumer : Received ARTICLE_DELETED event from topic=news.e2e.A, partition=0, offset=8
+2026-12-26T00:31:37.523+07:00  INFO com.example.news.kafka.NewsProducer : Sent ARTICLE_CHANGED event to topic=news.e2e.A, partition=0, offset=9
+2026-12-26T00:31:37.532+07:00  INFO com.example.news.kafka.NewsConsumer : Received ARTICLE_CHANGED event from topic=news.e2e.A, partition=0, offset=9
+# Lần chạy 2: sau khi khởi động lại backend
+2026-12-26T00:31:55.847+07:00  INFO c.e.news.service.ScheduledPublisher : Published scheduled article id=4
+2026-12-26T00:31:55.892+07:00  INFO com.example.news.kafka.NewsProducer : Sent ARTICLE_PUBLISHED event to topic=news.e2e.A, partition=0, offset=11
+2026-12-26T00:31:55.973+07:00  INFO com.example.news.kafka.NewsConsumer : Received ARTICLE_PUBLISHED event from topic=news.e2e.A, partition=0, offset=11
+2026-12-26T00:31:56.638+07:00  INFO com.example.news.sse.SseHub : SSE client subscribed; categoryId=null, replayed=1, current clients=1
+2026-12-26T00:31:56.649+07:00  INFO com.example.news.sse.SseHub : SSE client subscribed; categoryId=null, replayed=1, current clients=2
+2026-12-26T00:31:56.662+07:00  INFO com.example.news.sse.SseHub : SSE client subscribed; categoryId=null, replayed=1, current clients=3

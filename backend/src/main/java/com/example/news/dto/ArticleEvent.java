@@ -3,38 +3,42 @@ package com.example.news.dto;
 import com.example.news.model.Article;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
-/** Nội dung message gửi lên Kafka (sẽ được chuyển thành JSON). */
 public record ArticleEvent(
-        String type,
-        Long id,
-        String title,
-        String summary,
-        String category,
-        String author,
-        LocalDateTime createdAt) {
+        String eventId,
+        String eventType,
+        LocalDateTime occurredAt,
+        Long articleId,
+        ArticleResponse article) {
 
-    public static ArticleEvent created(Article a) {
-        if (a == null) {
-            return new ArticleEvent("ARTICLE_CREATED", null, null, "", null, null, null);
-        }
+    /** Bài vừa được đăng: loại duy nhất client dùng để thông báo cho người đọc. */
+    public static ArticleEvent published(Article article) {
+        return of("ARTICLE_PUBLISHED", article.getId(), ArticleResponse.from(article));
+    }
 
-        String content = a.getContent();
-        String summary = content == null ? "" : content.trim();
-        if (summary.length() > 150) {
-            summary = summary.substring(0, 150) + "...";
-        }
+    public static ArticleEvent updated(Article article) {
+        return of("ARTICLE_UPDATED", article.getId(), ArticleResponse.from(article));
+    }
 
-        String category = a.getCategory() == null ? null : a.getCategory().getName();
-        String author = a.getAuthor() == null ? null : a.getAuthor().getName();
+    public static ArticleEvent archived(Article article) {
+        return of("ARTICLE_ARCHIVED", article.getId(), ArticleResponse.from(article));
+    }
 
-        return new ArticleEvent(
-                "ARTICLE_CREATED",
-                a.getId(),
-                a.getTitle(),
-                summary,
-                category,
-                author,
-                a.getCreatedAt());
+    public static ArticleEvent deleted(Article article) {
+        return of("ARTICLE_DELETED", article.getId(), ArticleResponse.from(article));
+    }
+
+    /**
+     * Bài chưa công khai có thay đổi. Không kèm nội dung để bản nháp không lộ ra
+     * luồng thông báo; client chỉ dùng để làm mới danh sách.
+     */
+    public static ArticleEvent changed(Long articleId) {
+        return of("ARTICLE_CHANGED", articleId, null);
+    }
+
+    private static ArticleEvent of(String eventType, Long articleId, ArticleResponse article) {
+        return new ArticleEvent(UUID.randomUUID().toString(), eventType,
+                LocalDateTime.now(), articleId, article);
     }
 }

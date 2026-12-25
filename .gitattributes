@@ -1,0 +1,2 @@
+# Flyway so checksum cua migration, nen giu nguyen kieu xuong dong tren moi may
+backend/src/main/resources/db/migration/*.sql text eol=lf
