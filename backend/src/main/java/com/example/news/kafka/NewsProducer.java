@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,18 +27,8 @@ public class NewsProducer {
         this.topic = topic;
     }
 
-    public void sendArticleCreated(ArticleEvent event) {
-        send(event);
-    }
-
-    public void sendArticleUpdated(ArticleEvent event) {
-        send(event);
-    }
-
-    public void sendArticleDeleted(ArticleEvent event) {
-        send(event);
-    }
-
+    /** Chỉ gửi khi dữ liệu đã commit, tránh báo tin cho thay đổi bị rollback. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void send(ArticleEvent event) {
         try {
             if (event == null) {

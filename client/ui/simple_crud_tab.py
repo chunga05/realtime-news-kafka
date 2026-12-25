@@ -42,6 +42,10 @@ class SimpleCrudTab(ttk.Frame):
                           ("Xoá", self.delete), ("Làm mới", self.refresh)]:
             ttk.Button(buttons, text=text, command=cmd).pack(side="left", padx=3)
 
+        # Dành chỗ cho nút và form trước; cửa sổ thấp thì bảng co lại.
+        for widget in (buttons, form):
+            widget.pack_configure(side="bottom", before=self.tree)
+
         self.refresh()
 
     def refresh(self):

@@ -30,6 +30,16 @@ public class SseHub {
         emitter.onTimeout(removeEmitter);
         emitter.onError(ex -> removeEmitter.run());
 
+        // Gửi ngay một comment để HTTP header tới client; nếu không, client phải chờ
+        // event đầu tiên mới biết đã kết nối.
+        try {
+            emitter.send(SseEmitter.event().comment("connected"));
+        } catch (IOException ex) {
+            emitters.remove(emitter);
+            emitter.completeWithError(ex);
+            return emitter;
+        }
+
         log.info("SSE client subscribed; current clients={}", emitters.size());
         return emitter;
     }

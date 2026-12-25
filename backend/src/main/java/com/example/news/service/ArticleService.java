@@ -3,10 +3,10 @@ package com.example.news.service;
 import com.example.news.dto.ArticleRequest;
 import com.example.news.dto.ArticleResponse;
 import com.example.news.dto.PageResponse;
-import com.example.news.kafka.NewsProducer;
 import com.example.news.repository.ArticleRepository;
 import com.example.news.repository.AuthorRepository;
 import com.example.news.repository.CategoryRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import com.example.news.exception.NotFoundException;
 import com.example.news.model.Article;
@@ -25,14 +25,15 @@ public class ArticleService {
     private final ArticleRepository articles;
     private final CategoryRepository categories;
     private final AuthorRepository authors;
-    private final NewsProducer producer;
+    /** Event được NewsProducer gửi lên Kafka sau khi transaction commit. */
+    private final ApplicationEventPublisher events;
 
     public ArticleService(ArticleRepository articles, CategoryRepository categories,
-                          AuthorRepository authors, NewsProducer producer) {
+                          AuthorRepository authors, ApplicationEventPublisher events) {
         this.articles = articles;
         this.categories = categories;
         this.authors = authors;
-        this.producer = producer;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -74,7 +75,7 @@ public class ArticleService {
 
         Article saved = articles.save(article);
 
-        producer.sendArticleCreated(ArticleEvent.created(saved));
+        events.publishEvent(ArticleEvent.created(saved));
 
         return ArticleResponse.from(saved);
     }
@@ -92,8 +93,9 @@ public class ArticleService {
         article.setCategory(category);
         article.setAuthor(author);
 
-        Article updated = articles.save(article);
-        producer.sendArticleUpdated(ArticleEvent.updated(updated));
+        // Flush để @PreUpdate gán updatedAt trước khi tạo event và response.
+        Article updated = articles.saveAndFlush(article);
+        events.publishEvent(ArticleEvent.updated(updated));
 
         return ArticleResponse.from(updated);
     }
@@ -102,7 +104,7 @@ public class ArticleService {
     public void delete(Long id) {
         Article article = articles.findById(id).orElseThrow(() -> new NotFoundException("Bài viết", id));
 
-        producer.sendArticleDeleted(ArticleEvent.deleted(article));
+        events.publishEvent(ArticleEvent.deleted(article));
         articles.delete(article);
     }
 }

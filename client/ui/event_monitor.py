@@ -38,9 +38,10 @@ class EventMonitor(ttk.Frame):
         self.tree.column("id", width=80, anchor="center")
         self.tree.column("title", width=300)
         self.tree.column("status", width=100)
-        self.tree.tag_configure("created", background="#d8f3dc")
-        self.tree.tag_configure("updated", background="#fff3bf")
-        self.tree.tag_configure("deleted", background="#ffc9c9")
+        # Nền luôn sáng nên cố định chữ tối để đọc được ở cả theme tối.
+        self.tree.tag_configure("created", background="#d8f3dc", foreground="#202124")
+        self.tree.tag_configure("updated", background="#fff3bf", foreground="#202124")
+        self.tree.tag_configure("deleted", background="#ffc9c9", foreground="#202124")
         self.tree.pack(fill="both", expand=True)
 
         self.rows = []

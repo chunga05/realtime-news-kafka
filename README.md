@@ -62,7 +62,7 @@ cd ../client && python -m unittest discover -s tests -p "test_*.py" -v
 - Giao diện hỗ trợ theme sáng/tối; lựa chọn được lưu tại `client/theme.json`.
 - Shortcut: `Ctrl+L` (light), `Ctrl+D` (dark), `Ctrl+R` (làm mới tab hiện tại).
 - Các thao tác xóa bài viết yêu cầu xác nhận.
-- Tab Bài viết hiển thị danh sách không phân trang.
+- Tab Bài viết có phân trang (Trước/Sau, chọn 10/20/50/100 dòng mỗi trang).
 - Event Monitor là tab realtime duy nhất; tab Tin mới đã được bỏ.
 
 ## API hiện tại

@@ -81,13 +81,13 @@ class RealtimeClient:
     def _run(self):
         while not self._stop.is_set():
             try:
-                resp = requests.get(self.url, stream=True, timeout=(5, None))
-                resp.encoding = "utf-8"
-                if self._stop.is_set():
-                    resp.close()
-                    break
-                self._queue.put(("status", self.CONNECTED))
-                self._read_events(resp)
+                with requests.get(self.url, stream=True, timeout=(5, None)) as resp:
+                    resp.raise_for_status()
+                    resp.encoding = "utf-8"
+                    if self._stop.is_set():
+                        break
+                    self._queue.put(("status", self.CONNECTED))
+                    self._read_events(resp)
                 if not self._stop.is_set():
                     self._queue.put(("status", self.DISCONNECTED))
             except requests.RequestException:

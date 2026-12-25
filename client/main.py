@@ -19,7 +19,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Quản lý tin tức - Kafka realtime")
-        self.geometry("860x640")
+        self.geometry("1040x700")
         self.theme = config.load_theme()
         self._apply_theme(self.theme)
 
@@ -52,8 +52,10 @@ class App(tk.Tk):
             notebook,
             self.api,
             "categories",
-            [("id", "ID", 60), ("name", "Tên chuyên mục", 300)],
-            [("name", "Tên chuyên mục")],
+            [("id", "ID", 60), ("name", "Tên chuyên mục", 250),
+             ("description", "Mô tả", 400)],
+            [("name", "Tên chuyên mục"), ("description", "Mô tả")],
+            on_changed=articles.reload_lookups,
         )
         notebook.add(categories, text="Chuyên mục")
 
@@ -61,8 +63,10 @@ class App(tk.Tk):
             notebook,
             self.api,
             "authors",
-            [("id", "ID", 60), ("name", "Tên tác giả", 300)],
-            [("name", "Tên tác giả")],
+            [("id", "ID", 60), ("name", "Tên tác giả", 300),
+             ("email", "Email", 300)],
+            [("name", "Tên tác giả"), ("email", "Email")],
+            on_changed=articles.reload_lookups,
         )
         notebook.add(authors, text="Tác giả")
 

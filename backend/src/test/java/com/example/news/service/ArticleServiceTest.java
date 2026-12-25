@@ -1,7 +1,7 @@
 package com.example.news.service;
 
+import com.example.news.dto.ArticleEvent;
 import com.example.news.dto.ArticleRequest;
-import com.example.news.kafka.NewsProducer;
 import com.example.news.model.Article;
 import com.example.news.model.Author;
 import com.example.news.model.Category;
@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Optional;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
@@ -27,7 +29,7 @@ class ArticleServiceTest {
     private ArticleRepository articles;
     private CategoryRepository categories;
     private AuthorRepository authors;
-    private NewsProducer producer;
+    private ApplicationEventPublisher events;
     private ArticleService service;
 
     @BeforeEach
@@ -35,12 +37,12 @@ class ArticleServiceTest {
         articles = mock(ArticleRepository.class);
         categories = mock(CategoryRepository.class);
         authors = mock(AuthorRepository.class);
-        producer = mock(NewsProducer.class);
+        events = mock(ApplicationEventPublisher.class);
         service = new ArticleService(
                 articles,
                 categories,
                 authors,
-                producer);
+                events);
     }
 
     @Test
@@ -75,7 +77,7 @@ class ArticleServiceTest {
 
         ArticleRequest request = new ArticleRequest("Bài mới", "Nội dung mới", 7L, 3L);
         assertEquals("Bài mới", service.create(request).title());
-        verify(producer).sendArticleCreated(org.mockito.ArgumentMatchers.any());
+        assertEquals("ARTICLE_CREATED", publishedEvent().eventType());
     }
 
     @Test
@@ -84,13 +86,13 @@ class ArticleServiceTest {
         when(articles.findById(2L)).thenReturn(Optional.of(existing));
         when(categories.findById(7L)).thenReturn(Optional.of(category()));
         when(authors.findById(3L)).thenReturn(Optional.of(author()));
-        when(articles.save(existing)).thenReturn(existing);
+        when(articles.saveAndFlush(existing)).thenReturn(existing);
 
         service.update(2L, new ArticleRequest("Tiêu đề mới", "Nội dung mới", 7L, 3L));
 
         assertEquals("Tiêu đề mới", existing.getTitle());
         assertEquals("Nội dung mới", existing.getContent());
-        verify(producer).sendArticleUpdated(org.mockito.ArgumentMatchers.any());
+        assertEquals("ARTICLE_UPDATED", publishedEvent().eventType());
     }
 
     @Test
@@ -101,7 +103,7 @@ class ArticleServiceTest {
         service.delete(2L);
 
         verify(articles).delete(existing);
-        verify(producer).sendArticleDeleted(org.mockito.ArgumentMatchers.any());
+        assertEquals("ARTICLE_DELETED", publishedEvent().eventType());
     }
 
     @Test
@@ -123,6 +125,12 @@ class ArticleServiceTest {
 
         assertThrows(com.example.news.exception.NotFoundException.class,
                 () -> service.findById(404L));
+    }
+
+    private ArticleEvent publishedEvent() {
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events).publishEvent(captor.capture());
+        return (ArticleEvent) captor.getValue();
     }
 
     private Article article(Long id) {

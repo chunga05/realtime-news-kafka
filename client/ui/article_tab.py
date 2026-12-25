@@ -11,6 +11,7 @@ class ArticleTab(ttk.Frame):
         self.api = api
         self.selected_id = None
         self.category_map, self.author_map = {}, {}
+        self.page, self.total_pages = 0, 0
         filters = ttk.Frame(self)
         filters.pack(fill="x", pady=(0, 8))
         ttk.Label(filters, text="Từ khóa:").pack(side="left")
@@ -56,6 +57,24 @@ class ArticleTab(ttk.Frame):
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.bind("<<TreeviewSelect>>", self.on_select)
+
+        paging = ttk.Frame(self)
+        paging.pack(fill="x", pady=(0, 8))
+        self.prev_button = ttk.Button(
+            paging, text="< Trước", command=lambda: self.go_to_page(self.page - 1))
+        self.prev_button.pack(side="left", padx=5)
+        self.page_var = tk.StringVar()
+        ttk.Label(paging, textvariable=self.page_var).pack(side="left", padx=5)
+        self.next_button = ttk.Button(
+            paging, text="Sau >", command=lambda: self.go_to_page(self.page + 1))
+        self.next_button.pack(side="left", padx=5)
+        self.size_combo = ttk.Combobox(
+            paging, state="readonly", width=5, values=("10", "20", "50", "100"))
+        self.size_combo.set("20")
+        self.size_combo.pack(side="right", padx=5)
+        self.size_combo.bind("<<ComboboxSelected>>", lambda _event: self.go_to_page(0))
+        ttk.Label(paging, text="Số dòng/trang:").pack(side="right")
+        self._update_paging(0)
 
         form = ttk.LabelFrame(self, text="Thông tin bài viết", padding=10)
         form.pack(fill="x", pady=(0, 10))
@@ -122,17 +141,28 @@ class ArticleTab(ttk.Frame):
             buttons, text="Làm mới", command=self.refresh
         ).pack(side="left", padx=5)
 
+        # Dành chỗ cho nút, form và phân trang trước; cửa sổ thấp thì bảng co lại.
+        for widget in (buttons, form, paging):
+            widget.pack_configure(side="bottom", before=table_frame)
+
         self.load_lookups()
         self.refresh()
 
-        # TODO: bảng bài viết (Treeview), form: tiêu đề (Entry), chuyên mục + tác giả (Combobox),
-        #       nội dung (Text), các nút Đăng bài / Cập nhật / Xoá / Làm mới
-        # TODO: gọi self.load_lookups() rồi self.refresh()
+    def reload_lookups(self):
+        """Gọi khi chuyên mục/tác giả thay đổi ở tab khác; giữ nguyên bài đang soạn."""
+        self.load_lookups()
+        self.refresh(keep_form=True)
 
     def load_lookups(self):
         try:
             categories = self.api.list("categories")
             authors = self.api.list("authors")
+
+            # Nhớ lựa chọn theo ID vì nhãn thay đổi khi đổi tên.
+            category_id = self.category_map.get(self.category_combo.get())
+            author_id = self.author_map.get(self.author_combo.get())
+            filter_category_id = self.category_map.get(self.filter_category_combo.get())
+            filter_author_id = self.author_map.get(self.filter_author_combo.get())
 
             self.category_map = {
                 f'{item["name"]} [{item["id"]}]': item["id"]
@@ -148,26 +178,52 @@ class ArticleTab(ttk.Frame):
             self.author_combo["values"] = list(self.author_map.keys())
             self.filter_category_combo["values"] = ["Tất cả"] + list(self.category_map.keys())
             self.filter_author_combo["values"] = ["Tất cả"] + list(self.author_map.keys())
-            self.filter_category_combo.set("Tất cả")
-            self.filter_author_combo.set("Tất cả")
+            self._select_id(self.category_combo, self.category_map, category_id, "")
+            self._select_id(self.author_combo, self.author_map, author_id, "")
+            self._select_id(self.filter_category_combo, self.category_map,
+                            filter_category_id, "Tất cả")
+            self._select_id(self.filter_author_combo, self.author_map,
+                            filter_author_id, "Tất cả")
 
         except ApiError as e:
             messagebox.showerror("Lỗi", str(e))
 
-    def refresh(self, keep_form=False):
+    @staticmethod
+    def _select_id(combo, options, item_id, default):
+        combo.set(next((name for name, value in options.items() if value == item_id),
+                       default))
+
+    def _update_paging(self, total):
+        self.page_var.set(
+            f"Trang {self.page + 1}/{max(self.total_pages, 1)} ({total} bài)")
+        self.prev_button.state(["!disabled" if self.page > 0 else "disabled"])
+        self.next_button.state(
+            ["!disabled" if self.page + 1 < self.total_pages else "disabled"])
+
+    def go_to_page(self, page):
+        self.refresh(keep_form=True, page=page)
+
+    def refresh(self, keep_form=False, page=None):
+        page = self.page if page is None else page
         self.status_var.set("Đang tải...")
         try:
             category = self.filter_category_combo.get()
             author = self.filter_author_combo.get()
             category_id = self.category_map.get(category)
             author_id = self.author_map.get(author)
-            data = self.api.list_articles(
+            query = dict(
                 keyword=self.keyword_entry.get().strip() or None,
                 category_id=category_id,
                 author_id=author_id,
-                page=0,
-                size=100)
+                size=int(self.size_combo.get()))
+            data = self.api.list_articles(page=page, **query)
+            if not data["items"] and page > 0:
+                # Trang hiện tại không còn bài (vd. vừa xóa bài cuối): về trang cuối.
+                page = max(data["totalPages"] - 1, 0)
+                data = self.api.list_articles(page=page, **query)
             articles = data["items"]
+            self.page, self.total_pages = page, data["totalPages"]
+            self._update_paging(data["totalElements"])
             self.status_var.set("Không có bài viết." if not articles else "")
             self.tree.delete(*self.tree.get_children())
             for article in articles:
@@ -188,7 +244,7 @@ class ArticleTab(ttk.Frame):
             messagebox.showerror("Lỗi", str(e))
 
     def search(self):
-        self.refresh()
+        self.refresh(page=0)
 
     def on_select(self, event=None):
         selected = self.tree.selection()

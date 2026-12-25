@@ -1,4 +1,7 @@
 import unittest
+from unittest.mock import Mock, patch
+
+import requests
 
 from realtime import RealtimeClient
 
@@ -20,6 +23,20 @@ class RealtimeClientTests(unittest.TestCase):
         kind, payload = client._queue.get_nowait()
         self.assertEqual(kind, "news")
         self.assertEqual(payload["eventType"], "ARTICLE_CREATED")
+
+    def test_http_error_is_not_reported_as_connected(self):
+        client = RealtimeClient("http://localhost/api/stream")
+        response = requests.Response()
+        response.status_code = 500
+        response.raw = Mock()
+        client._stop.wait = lambda _seconds: client._stop.set()
+
+        with patch("realtime.requests.get", return_value=response):
+            client._run()
+
+        statuses = [data for _kind, data in client._queue.queue]
+        self.assertEqual(
+            statuses, [RealtimeClient.ERROR, RealtimeClient.RECONNECTING])
 
     def test_pump_delivers_news_to_listener(self):
         client = RealtimeClient("http://localhost/api/stream")
