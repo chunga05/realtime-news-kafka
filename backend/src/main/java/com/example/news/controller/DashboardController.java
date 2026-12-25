@@ -2,11 +2,10 @@ package com.example.news.controller;
 
 import com.example.news.dto.ArticleResponse;
 import com.example.news.dto.DashboardResponse;
+import com.example.news.model.ArticleStatus;
 import com.example.news.repository.ArticleRepository;
 import com.example.news.repository.AuthorRepository;
 import com.example.news.repository.CategoryRepository;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,12 +29,13 @@ public class DashboardController {
     @GetMapping("/stats")
     @Transactional(readOnly = true)
     public DashboardResponse stats() {
-        var latest = articles.findAll(
-                        PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "createdAt")))
+        var latest = articles
+                .findTop5ByStatusAndDeletedAtIsNullOrderByPublishedAtDesc(ArticleStatus.PUBLISHED)
+                .stream()
                 .map(ArticleResponse::from)
-                .getContent();
+                .toList();
         return new DashboardResponse(
-                articles.count(),
+                articles.countByDeletedAtIsNull(),
                 categories.count(),
                 authors.count(),
                 latest);

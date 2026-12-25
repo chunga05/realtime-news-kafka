@@ -5,7 +5,14 @@ from config import API_URL
 
 
 class ApiError(Exception):
-    """Lỗi từ backend / không kết nối được. Message dùng để hiển thị cho người dùng."""
+    """Lỗi từ backend / không kết nối được. Message dùng để hiển thị cho người dùng.
+
+    status là mã HTTP, None nếu không nhận được phản hồi.
+    """
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 class NewsApi:
@@ -38,7 +45,7 @@ class NewsApi:
                 if not message:
                     message = f"Lỗi HTTP {response.status_code}"
 
-                raise ApiError(str(message))
+                raise ApiError(str(message), response.status_code)
 
             if response.status_code == 204 or not response.content:
                 return None
@@ -60,6 +67,7 @@ class NewsApi:
         )
 
     def list_articles(self, keyword=None, category_id=None, author_id=None,
+                      status=None, trash=False,
                       page=0, size=20, sort="createdAt,desc"):
         params = {
             "page": page,
@@ -72,7 +80,26 @@ class NewsApi:
             params["categoryId"] = category_id
         if author_id is not None:
             params["authorId"] = author_id
+        if status:
+            params["status"] = status
+        if trash:
+            params["trash"] = "true"
         return self._request("GET", "articles", params=params)
+
+    def article_action(self, article_id, action, **params):
+        """action: publish | schedule | archive | restore."""
+        return self._request("POST", f"articles/{article_id}/{action}", params=params)
+
+    def purge_article(self, article_id):
+        return self._request("DELETE", f"articles/{article_id}/permanent")
+
+    def article_revisions(self, article_id):
+        return self._request("GET", f"articles/{article_id}/revisions")
+
+    def restore_revision(self, article_id, revision_id, version):
+        return self._request(
+            "POST", f"articles/{article_id}/revisions/{revision_id}/restore",
+            params={"version": version})
 
     def dashboard_stats(self):
         return self._request("GET", "dashboard/stats")

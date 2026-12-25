@@ -1,19 +1,17 @@
 package com.example.news.controller;
 
 import com.example.news.model.Article;
+import com.example.news.model.ArticleStatus;
 import com.example.news.model.Author;
 import com.example.news.model.Category;
 import com.example.news.repository.ArticleRepository;
 import com.example.news.repository.AuthorRepository;
 import com.example.news.repository.CategoryRepository;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -37,11 +35,11 @@ class DashboardControllerTest {
         article.setCategory(category);
         article.setAuthor(author);
 
-        when(articles.count()).thenReturn(3L);
+        when(articles.countByDeletedAtIsNull()).thenReturn(3L);
         when(categories.count()).thenReturn(2L);
         when(authors.count()).thenReturn(4L);
-        when(articles.findAll(any(org.springframework.data.domain.Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(article), PageRequest.of(0, 5), 1));
+        when(articles.findTop5ByStatusAndDeletedAtIsNullOrderByPublishedAtDesc(
+                ArticleStatus.PUBLISHED)).thenReturn(List.of(article));
 
         var result = new DashboardController(articles, categories, authors).stats();
 

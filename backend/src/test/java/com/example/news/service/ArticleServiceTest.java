@@ -1,162 +1,288 @@
 package com.example.news.service;
 
+import com.example.news.PostgresTestConfig;
+import com.example.news.controller.AuthorController;
+import com.example.news.controller.CategoryController;
 import com.example.news.dto.ArticleEvent;
 import com.example.news.dto.ArticleRequest;
+import com.example.news.dto.ArticleResponse;
+import com.example.news.dto.RevisionResponse;
+import com.example.news.exception.ConflictException;
+import com.example.news.exception.NotFoundException;
 import com.example.news.model.Article;
+import com.example.news.model.ArticleStatus;
 import com.example.news.model.Author;
 import com.example.news.model.Category;
 import com.example.news.repository.ArticleRepository;
 import com.example.news.repository.AuthorRepository;
 import com.example.news.repository.CategoryRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Optional;
-import org.mockito.ArgumentCaptor;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.PageImpl;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+
+import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({PostgresTestConfig.class, ArticleService.class, ScheduledPublisher.class,
+        CategoryController.class, AuthorController.class})
+@RecordApplicationEvents
 class ArticleServiceTest {
 
-    private ArticleRepository articles;
-    private CategoryRepository categories;
-    private AuthorRepository authors;
-    private ApplicationEventPublisher events;
+    @Autowired
     private ArticleService service;
+    @Autowired
+    private ScheduledPublisher publisher;
+    @Autowired
+    private CategoryController categoryController;
+    @Autowired
+    private AuthorController authorController;
+    @Autowired
+    private ArticleRepository articles;
+    @Autowired
+    private CategoryRepository categories;
+    @Autowired
+    private AuthorRepository authors;
+    @Autowired
+    private EntityManager entityManager;
+    @Autowired
+    private ApplicationEvents recorded;
+
+    private Category category;
+    private Author author;
 
     @BeforeEach
     void setUp() {
-        articles = mock(ArticleRepository.class);
-        categories = mock(CategoryRepository.class);
-        authors = mock(AuthorRepository.class);
-        events = mock(ApplicationEventPublisher.class);
-        service = new ArticleService(
-                articles,
-                categories,
-                authors,
-                events);
-    }
-
-    @Test
-    void findAllUsesNewestArticlesWhenNoCategoryIsProvided() {
-        Article article = article(1L);
-        when(articles.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(article));
-
-        assertEquals(1, service.findAll(null).size());
-        verify(articles).findAllByOrderByCreatedAtDesc();
-    }
-
-    @Test
-    void findAllFiltersByCategoryRepositoryMethod() {
-        Article article = article(2L);
-        when(articles.findByCategoryIdOrderByCreatedAtDesc(7L)).thenReturn(List.of(article));
-
-        assertEquals(1, service.findAll(7L).size());
-        verify(articles).findByCategoryIdOrderByCreatedAtDesc(7L);
-    }
-
-    @Test
-    void createSavesArticleAndReturnsResponse() {
-        Category category = category();
-        Author author = author();
-        when(categories.findById(7L)).thenReturn(Optional.of(category));
-        when(authors.findById(3L)).thenReturn(Optional.of(author));
-        when(articles.save(org.mockito.ArgumentMatchers.any(Article.class))).thenAnswer(invocation -> {
-            Article saved = invocation.getArgument(0);
-            saved.setId(10L);
-            return saved;
-        });
-
-        ArticleRequest request = new ArticleRequest("Bài mới", "Nội dung mới", 7L, 3L);
-        assertEquals("Bài mới", service.create(request).title());
-        assertEquals("ARTICLE_CREATED", publishedEvent().eventType());
-    }
-
-    @Test
-    void updateChangesArticleFields() {
-        Article existing = article(2L);
-        when(articles.findById(2L)).thenReturn(Optional.of(existing));
-        when(categories.findById(7L)).thenReturn(Optional.of(category()));
-        when(authors.findById(3L)).thenReturn(Optional.of(author()));
-        when(articles.saveAndFlush(existing)).thenReturn(existing);
-
-        service.update(2L, new ArticleRequest("Tiêu đề mới", "Nội dung mới", 7L, 3L));
-
-        assertEquals("Tiêu đề mới", existing.getTitle());
-        assertEquals("Nội dung mới", existing.getContent());
-        assertEquals("ARTICLE_UPDATED", publishedEvent().eventType());
-    }
-
-    @Test
-    void deleteRemovesExistingArticle() {
-        Article existing = article(2L);
-        when(articles.findById(2L)).thenReturn(Optional.of(existing));
-
-        service.delete(2L);
-
-        verify(articles).delete(existing);
-        assertEquals("ARTICLE_DELETED", publishedEvent().eventType());
-    }
-
-    @Test
-    void searchReturnsPaginatedArticleResponses() {
-        Article article = article(2L);
-        when(articles.search("tin", 7L, 3L, PageRequest.of(0, 20)))
-                .thenReturn(new PageImpl<>(List.of(article), PageRequest.of(0, 20), 1));
-
-        com.example.news.dto.PageResponse<com.example.news.dto.ArticleResponse> result =
-                service.search("tin", 7L, 3L, PageRequest.of(0, 20));
-
-        assertEquals(1, result.items().size());
-        assertEquals(1, result.totalElements());
-    }
-
-    @Test
-    void findByIdThrowsNotFoundForMissingArticle() {
-        when(articles.findById(404L)).thenReturn(Optional.empty());
-
-        assertThrows(com.example.news.exception.NotFoundException.class,
-                () -> service.findById(404L));
-    }
-
-    private ArticleEvent publishedEvent() {
-        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-        verify(events).publishEvent(captor.capture());
-        return (ArticleEvent) captor.getValue();
-    }
-
-    private Article article(Long id) {
-        Category category = category();
-        Author author = author();
-
-        Article article = new Article();
-        article.setId(id);
-        article.setTitle("Tiêu đề");
-        article.setContent("Nội dung");
-        article.setCategory(category);
-        article.setAuthor(author);
-        return article;
-    }
-
-    private Category category() {
-        Category category = new Category();
-        category.setId(7L);
+        category = new Category();
         category.setName("Công nghệ");
-        return category;
+        categories.save(category);
+        author = new Author();
+        author.setName("Trần Lan");
+        authors.save(author);
     }
 
-    private Author author() {
-        Author author = new Author();
-        author.setId(3L);
-        author.setName("Trần Lan");
-        return author;
+    @Test
+    void newArticleIsDraftAndDoesNotExposeItsContent() {
+        ArticleResponse draft = service.create(request("Bí mật", null, null, null));
+
+        assertEquals(ArticleStatus.DRAFT, draft.status());
+        assertEquals(List.of("ARTICLE_CHANGED"), eventTypes());
+        assertNull(lastEvent().article());
+        assertEquals(draft.id(), lastEvent().articleId());
+    }
+
+    @Test
+    void fullLifecycleNotifiesReadersOnlyWhenPublished() {
+        ArticleResponse article = draft("Tin");
+        article = service.update(article.id(), edit("Tin sửa", article));
+        article = service.publish(article.id(), article.version());
+        assertEquals("Tin sửa", lastEvent().article().title());
+        assertNotNull(article.publishedAt());
+        article = service.update(article.id(), edit("Tin đính chính", article));
+        article = service.archive(article.id(), article.version());
+        service.delete(article.id());
+
+        assertEquals(ArticleStatus.ARCHIVED, article.status());
+        assertEquals(List.of("ARTICLE_CHANGED", "ARTICLE_CHANGED", "ARTICLE_PUBLISHED",
+                "ARTICLE_UPDATED", "ARTICLE_ARCHIVED", "ARTICLE_CHANGED"), eventTypes());
+    }
+
+    @Test
+    void createCanPublishImmediately() {
+        ArticleResponse article =
+                service.create(request("Nóng", ArticleStatus.PUBLISHED, null, null));
+
+        assertEquals(ArticleStatus.PUBLISHED, article.status());
+        assertEquals(List.of("ARTICLE_PUBLISHED"), eventTypes());
+    }
+
+    @Test
+    void invalidTransitionsAreRejected() {
+        ArticleResponse article = draft("Tin");
+        assertThrows(ConflictException.class,
+                () -> service.archive(article.id(), article.version()));
+
+        ArticleResponse published = service.publish(article.id(), article.version());
+        assertThrows(ConflictException.class,
+                () -> service.publish(published.id(), published.version()));
+        assertThrows(ConflictException.class, () -> service.schedule(
+                published.id(), published.version(), LocalDateTime.now().plusHours(1)));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.create(request("x", ArticleStatus.ARCHIVED, null, null)));
+    }
+
+    @Test
+    void scheduledArticleIsPublishedOnlyWhenDue() {
+        LocalDateTime future = LocalDateTime.now().plusHours(1);
+        ArticleResponse due = service.create(request("Tới giờ", null, future, null));
+        ArticleResponse later = service.create(request("Chưa tới", null, future, null));
+        ArticleResponse trashed = service.create(request("Đã xóa", null, future, null));
+        service.delete(trashed.id());
+        Article entity = articles.findById(due.id()).orElseThrow();
+        entity.setPublishAt(LocalDateTime.now().minusSeconds(1));
+        articles.saveAndFlush(entity);
+
+        publisher.publishDueArticles();
+        publisher.publishDueArticles();
+
+        assertEquals(ArticleStatus.PUBLISHED, service.findById(due.id()).status());
+        assertNull(service.findById(due.id()).publishAt());
+        assertEquals(ArticleStatus.DRAFT, service.findById(later.id()).status());
+        assertEquals(ArticleStatus.DRAFT, service.findById(trashed.id()).status());
+        assertEquals(1, eventTypes().stream().filter("ARTICLE_PUBLISHED"::equals).count());
+    }
+
+    @Test
+    void scheduleRejectsPastAndCanBeCancelled() {
+        ArticleResponse article = draft("Tin");
+        assertThrows(IllegalArgumentException.class, () -> service.schedule(
+                article.id(), article.version(), LocalDateTime.now().minusMinutes(1)));
+
+        ArticleResponse scheduled = service.schedule(
+                article.id(), article.version(), LocalDateTime.now().plusHours(1));
+        assertNotNull(scheduled.publishAt());
+        assertNull(service.schedule(scheduled.id(), scheduled.version(), null).publishAt());
+    }
+
+    @Test
+    void staleVersionCannotOverwriteNewerEdit() {
+        ArticleResponse opened = draft("Gốc");
+        service.update(opened.id(), edit("Người thứ nhất", opened));
+
+        assertThrows(ConflictException.class,
+                () -> service.update(opened.id(), edit("Người thứ hai", opened)));
+        assertThrows(ConflictException.class,
+                () -> service.publish(opened.id(), opened.version()));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.update(opened.id(), request("x", null, null, null)));
+        assertEquals("Người thứ nhất", service.findById(opened.id()).title());
+    }
+
+    @Test
+    void trashHidesArticleAndRestoreReturnsItAsDraft() {
+        ArticleResponse article =
+                service.create(request("Tin", ArticleStatus.PUBLISHED, null, null));
+        service.delete(article.id());
+
+        assertEquals("ARTICLE_DELETED", lastEvent().eventType());
+        assertEquals(List.of(), ids(false));
+        assertEquals(List.of(article.id()), ids(true));
+        assertThrows(ConflictException.class, () -> service.delete(article.id()));
+
+        ArticleResponse restored = service.restore(article.id());
+        assertEquals(ArticleStatus.DRAFT, restored.status());
+        assertEquals(List.of(article.id()), ids(false));
+        assertThrows(ConflictException.class, () -> service.restore(article.id()));
+    }
+
+    @Test
+    void purgeOnlyRemovesTrashedArticleWithItsHistory() {
+        ArticleResponse article = draft("Tin");
+        assertThrows(ConflictException.class, () -> service.purge(article.id()));
+
+        service.delete(article.id());
+        service.purge(article.id());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThrows(NotFoundException.class, () -> service.findById(article.id()));
+        assertThrows(NotFoundException.class, () -> service.revisions(article.id()));
+    }
+
+    @Test
+    void historyKeepsEveryVersionAndCanBeRestored() {
+        ArticleResponse article = draft("Bản 1");
+        article = service.update(article.id(), edit("Bản 2", article));
+        ArticleResponse unchanged = service.update(article.id(), edit("Bản 2", article));
+        assertEquals(article.version(), unchanged.version());
+
+        List<RevisionResponse> history = service.revisions(article.id());
+        assertEquals(List.of("Bản 2", "Bản 1"),
+                history.stream().map(RevisionResponse::title).toList());
+
+        ArticleResponse restored = service.restoreRevision(
+                article.id(), history.get(1).id(), article.version());
+        assertEquals("Bản 1", restored.title());
+        assertEquals(3, service.revisions(article.id()).size());
+
+        ArticleResponse other = draft("Bài khác");
+        assertThrows(NotFoundException.class, () -> service.restoreRevision(
+                other.id(), history.get(1).id(), other.version()));
+    }
+
+    @Test
+    void categoryAndAuthorInUseCannotBeDeletedWithClearMessage() {
+        ArticleResponse article = draft("Tin");
+        service.delete(article.id());
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> categoryController.delete(category.getId()));
+        assertTrue(ex.getMessage().contains("\"Công nghệ\" vì còn 1 bài viết"));
+        assertThrows(ConflictException.class, () -> authorController.delete(author.getId()));
+
+        service.purge(article.id());
+        categoryController.delete(category.getId());
+        assertFalse(categories.existsById(category.getId()));
+    }
+
+    @Test
+    void searchFiltersByStatus() {
+        draft("Nháp");
+        ArticleResponse published =
+                service.create(request("Đăng", ArticleStatus.PUBLISHED, null, null));
+
+        var page = service.search(null, category.getId(), null, ArticleStatus.PUBLISHED, false,
+                PageRequest.of(0, 20));
+
+        assertEquals(List.of(published.id()),
+                page.items().stream().map(ArticleResponse::id).toList());
+        assertEquals(1, page.totalElements());
+    }
+
+    @Test
+    void missingArticleIsReported() {
+        assertThrows(NotFoundException.class, () -> service.findById(-1L));
+    }
+
+    private ArticleResponse draft(String title) {
+        return service.create(request(title, null, null, null));
+    }
+
+    private ArticleRequest edit(String title, ArticleResponse current) {
+        return request(title, null, null, current.version());
+    }
+
+    private ArticleRequest request(String title, ArticleStatus status,
+                                   LocalDateTime publishAt, Long version) {
+        return new ArticleRequest(title, "Nội dung", category.getId(), author.getId(),
+                false, status, publishAt, version);
+    }
+
+    private List<Long> ids(boolean trash) {
+        return service.search(null, category.getId(), null, null, trash, PageRequest.of(0, 20))
+                .items().stream().map(ArticleResponse::id).toList();
+    }
+
+    private List<String> eventTypes() {
+        return recorded.stream(ArticleEvent.class).map(ArticleEvent::eventType).toList();
+    }
+
+    private ArticleEvent lastEvent() {
+        return recorded.stream(ArticleEvent.class).reduce((a, b) -> b).orElseThrow();
     }
 }

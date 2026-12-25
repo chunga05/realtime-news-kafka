@@ -1,7 +1,9 @@
 package com.example.news.controller;
 
+import com.example.news.exception.ConflictException;
 import com.example.news.exception.NotFoundException;
 import com.example.news.model.Category;
+import com.example.news.repository.ArticleRepository;
 import com.example.news.repository.CategoryRepository;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -14,9 +16,11 @@ import java.util.List;
 public class CategoryController {
 
     private final CategoryRepository repo;
+    private final ArticleRepository articles;
 
-    public CategoryController(CategoryRepository repo) {
+    public CategoryController(CategoryRepository repo, ArticleRepository articles) {
         this.repo = repo;
+        this.articles = articles;
     }
 
     @GetMapping
@@ -47,6 +51,13 @@ public class CategoryController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
-        repo.delete(get(id));
+        Category target = get(id);
+        long used = articles.countByCategoryId(id);
+        if (used > 0) {
+            throw new ConflictException("Không thể xóa chuyên mục \"" + target.getName() + "\" vì còn "
+                    + used + " bài viết (kể cả trong thùng rác). "
+                    + "Hãy chuyển hoặc xóa vĩnh viễn các bài đó trước.");
+        }
+        repo.delete(target);
     }
 }

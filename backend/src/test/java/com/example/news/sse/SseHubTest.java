@@ -4,6 +4,7 @@ import com.example.news.PostgresTestConfig;
 import com.example.news.controller.StreamController;
 import com.example.news.dto.ArticleEvent;
 import com.example.news.dto.ArticleResponse;
+import com.example.news.model.ArticleStatus;
 import com.example.news.model.StoredEvent;
 import com.example.news.repository.StoredEventRepository;
 import com.example.news.service.EventStore;
@@ -126,7 +127,8 @@ class SseHubTest {
 
     private StoredEvent save(String eventId, Long categoryId) {
         ArticleResponse article = new ArticleResponse(
-                10L, "Tin", "Nội dung", categoryId, "A", 1L, "B", null, null);
+                10L, "Tin", "Nội dung", categoryId, "A", 1L, "B", null, null,
+                ArticleStatus.PUBLISHED, false, null, null, null, 0L);
         return store.save(new ArticleEvent(eventId, "ARTICLE_CREATED", null, 10L, article),
                 "payload-" + eventId);
     }

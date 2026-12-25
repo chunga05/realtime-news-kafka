@@ -4,6 +4,7 @@ import com.example.news.PostgresTestConfig;
 import com.example.news.dto.ArticleEvent;
 import com.example.news.dto.ArticleRequest;
 import com.example.news.dto.ArticleResponse;
+import com.example.news.model.ArticleStatus;
 import com.example.news.repository.ArticleRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +58,8 @@ class ArticleEventCommitTest {
     }
 
     private ArticleRequest request(String title) {
-        return new ArticleRequest(title, "Nội dung", existing.categoryId(), existing.authorId());
+        return new ArticleRequest(title, "Nội dung", existing.categoryId(), existing.authorId(),
+                false, ArticleStatus.PUBLISHED, null, existing.version());
     }
 
     @Test

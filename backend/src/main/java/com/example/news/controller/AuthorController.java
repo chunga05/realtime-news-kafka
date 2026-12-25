@@ -1,7 +1,9 @@
 package com.example.news.controller;
 
+import com.example.news.exception.ConflictException;
 import com.example.news.exception.NotFoundException;
 import com.example.news.model.Author;
+import com.example.news.repository.ArticleRepository;
 import com.example.news.repository.AuthorRepository;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -14,9 +16,11 @@ import java.util.List;
 public class AuthorController {
 
     private final AuthorRepository repo;
+    private final ArticleRepository articles;
 
-    public AuthorController(AuthorRepository repo) {
+    public AuthorController(AuthorRepository repo, ArticleRepository articles) {
         this.repo = repo;
+        this.articles = articles;
     }
 
     @GetMapping
@@ -47,6 +51,13 @@ public class AuthorController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
-        repo.delete(get(id));
+        Author target = get(id);
+        long used = articles.countByAuthorId(id);
+        if (used > 0) {
+            throw new ConflictException("Không thể xóa tác giả \"" + target.getName() + "\" vì còn "
+                    + used + " bài viết (kể cả trong thùng rác). "
+                    + "Hãy chuyển hoặc xóa vĩnh viễn các bài đó trước.");
+        }
+        repo.delete(target);
     }
 }

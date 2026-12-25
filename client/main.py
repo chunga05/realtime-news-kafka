@@ -7,6 +7,7 @@ from tkinter import ttk
 
 import config
 from api import NewsApi
+from articles import NOTIFY_EVENTS
 from background import TaskRunner
 from realtime import RealtimeClient
 from ui.article_tab import ArticleTab
@@ -125,13 +126,17 @@ class App(tk.Tk):
             refresh()
 
     def _on_realtime_event(self, event):
-        self.ticker.set_event(event, self.realtime.last_event_at)
-        self.event_monitor.add_event(event)
-        if self.notebook.select() != str(self.live_tab):
-            self.unread_count += 1
-            self.notebook.tab(
-                self.live_tab,
-                text=f"Event Monitor ({self.unread_count})")
+        self.ticker.set_received(self.realtime.last_event_at)
+        # ARTICLE_CHANGED: bài chưa công khai có thay đổi, chỉ cần làm mới danh sách.
+        if event.get("eventType") != "ARTICLE_CHANGED":
+            self.event_monitor.add_event(event)
+        if event.get("eventType") in NOTIFY_EVENTS:
+            self.ticker.set_event(event)
+            if self.notebook.select() != str(self.live_tab):
+                self.unread_count += 1
+                self.notebook.tab(
+                    self.live_tab,
+                    text=f"Event Monitor ({self.unread_count})")
         # Gom các event đến dồn dập (vd. khi được gửi bù) thành một lần xử lý.
         self._new_events.append(event)
         if len(self._new_events) == 1:
@@ -141,7 +146,9 @@ class App(tk.Tk):
         events, self._new_events = self._new_events, []
         self.dashboard.reload()
         self.articles.reload()
-        self._show_toast(events)
+        news = [e for e in events if e.get("eventType") in NOTIFY_EVENTS]
+        if news:
+            self._show_toast(news)
 
     def _on_realtime_status(self, status):
         self.ticker.set_status(status, self.realtime.reconnect_count)
@@ -157,13 +164,14 @@ class App(tk.Tk):
             self.notebook.tab(self.live_tab, text="Event Monitor")
 
     def _show_toast(self, events):
-        event = events[-1]
+        # Nhiều tin cùng lúc thì ưu tiên hiện tin nóng.
+        breaking = [e for e in events if (e.get("article") or {}).get("breaking")]
+        event = (breaking or events)[-1]
         article = event.get("article") or {}
         title = article.get("title") or f"Bài viết #{event.get('articleId', '')}"
-        heading = event.get("eventType") or "Realtime"
+        heading = "TIN NÓNG" if breaking else "Tin mới"
         if len(events) > 1:
-            heading = f"{len(events)} thông báo mới"
-            title = f"Mới nhất: {title}"
+            heading += f" ({len(events)} tin)"
         toast = tk.Toplevel(self)
         toast.overrideredirect(True)
         toast.attributes("-topmost", True)
@@ -172,13 +180,17 @@ class App(tk.Tk):
         x = self.winfo_screenwidth() - width - 20
         y = self.winfo_screenheight() - height - 50
         toast.geometry(f"{width}x{height}+{x}+{y}")
+        colors = {"background": "#b00020", "foreground": "#ffffff"} if breaking else {}
+        if breaking:
+            toast.configure(background=colors["background"])
         ttk.Label(
             toast,
             text=heading,
             font=("TkDefaultFont", 9, "bold"),
+            **colors,
         ).pack(anchor="w", padx=12, pady=(10, 2))
-        ttk.Label(toast, text=str(title), wraplength=296).pack(anchor="w", padx=12)
-        toast.after(3000, toast.destroy)
+        ttk.Label(toast, text=str(title), wraplength=296, **colors).pack(anchor="w", padx=12)
+        toast.after(8000 if breaking else 3000, toast.destroy)
 
     def _pump(self):
         # Hẹn lần sau trước, để hộp thoại mở trong callback không chặn tin realtime.

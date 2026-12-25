@@ -13,7 +13,7 @@ class ArticleRequestValidationTest {
 
     @Test
     void rejectsBlankTitleAndMissingIds() {
-        ArticleRequest request = new ArticleRequest(" ", "", null, null);
+        ArticleRequest request = new ArticleRequest(" ", "", null, null, false, null, null, null);
 
         assertFalse(validator.validate(request).isEmpty());
     }
@@ -21,7 +21,8 @@ class ArticleRequestValidationTest {
     @Test
     void acceptsValidRequest() {
         ArticleRequest request =
-                new ArticleRequest("Tiêu đề", "Nội dung", 1L, 2L);
+                new ArticleRequest("Tiêu đề", "Nội dung", 1L, 2L,
+                        false, null, null, null);
 
         assertFalse(!validator.validate(request).isEmpty());
     }

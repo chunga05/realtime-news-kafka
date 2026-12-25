@@ -1,6 +1,8 @@
 import tkinter as tk
 from tkinter import ttk
 
+from articles import display_title
+
 
 class LiveTicker(ttk.Frame):
     ALL = "Tất cả"
@@ -28,7 +30,8 @@ class LiveTicker(ttk.Frame):
         ttk.Label(self, textvariable=self.last_event_var).pack(side="right", padx=(12, 0))
         ttk.Label(self, text="SSE:", width=6).pack(side="left")
         ttk.Label(self, textvariable=self.status_var).pack(side="left", padx=(0, 12))
-        ttk.Label(self, textvariable=self.event_var).pack(side="left", fill="x", expand=True)
+        self.event_label = ttk.Label(self, textvariable=self.event_var)
+        self.event_label.pack(side="left", fill="x", expand=True)
 
     def set_categories(self, categories):
         """categories: {nhãn: id}. Chuyên mục đang theo dõi bị xóa thì về Tất cả."""
@@ -49,10 +52,13 @@ class LiveTicker(ttk.Frame):
         self.status_var.set(status)
         self.reconnect_var.set(f"Reconnect: {reconnect_count}")
 
-    def set_event(self, event, received_at):
+    def set_received(self, received_at):
         self.last_event_var.set(f"Nhận cuối: {received_at:%H:%M:%S}")
+
+    def set_event(self, event):
         article = event.get("article") or {}
-        title = article.get("title") or ""
+        title = display_title(article)
+        self.event_label.configure(foreground="#d93025" if article.get("breaking") else "")
         self.event_var.set(
             f"{event.get('eventType') or '?'} - "
             f"{title or ('Bài viết #' + str(event.get('articleId', '')))}"

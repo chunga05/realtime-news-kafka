@@ -12,30 +12,33 @@ public record ArticleEvent(
         Long articleId,
         ArticleResponse article) {
 
-    public static ArticleEvent created(Article article) {
-        return forArticle("ARTICLE_CREATED", article);
+    /** Bài vừa được đăng: loại duy nhất client dùng để thông báo cho người đọc. */
+    public static ArticleEvent published(Article article) {
+        return of("ARTICLE_PUBLISHED", article.getId(), ArticleResponse.from(article));
     }
 
     public static ArticleEvent updated(Article article) {
-        return forArticle("ARTICLE_UPDATED", article);
+        return of("ARTICLE_UPDATED", article.getId(), ArticleResponse.from(article));
+    }
+
+    public static ArticleEvent archived(Article article) {
+        return of("ARTICLE_ARCHIVED", article.getId(), ArticleResponse.from(article));
     }
 
     public static ArticleEvent deleted(Article article) {
-        return forArticle("ARTICLE_DELETED", article);
+        return of("ARTICLE_DELETED", article.getId(), ArticleResponse.from(article));
     }
 
-    private static ArticleEvent forArticle(String eventType, Article article) {
-        if (article == null) {
-            return new ArticleEvent(UUID.randomUUID().toString(), eventType,
-                    LocalDateTime.now(), null, null);
-        }
+    /**
+     * Bài chưa công khai có thay đổi. Không kèm nội dung để bản nháp không lộ ra
+     * luồng thông báo; client chỉ dùng để làm mới danh sách.
+     */
+    public static ArticleEvent changed(Long articleId) {
+        return of("ARTICLE_CHANGED", articleId, null);
+    }
 
-        ArticleResponse response = ArticleResponse.from(article);
-        return new ArticleEvent(
-                UUID.randomUUID().toString(),
-                eventType,
-                LocalDateTime.now(),
-                article.getId(),
-                response);
+    private static ArticleEvent of(String eventType, Long articleId, ArticleResponse article) {
+        return new ArticleEvent(UUID.randomUUID().toString(), eventType,
+                LocalDateTime.now(), articleId, article);
     }
 }

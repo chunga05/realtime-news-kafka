@@ -2,6 +2,8 @@ import tkinter as tk
 from tkinter import ttk
 from datetime import datetime
 
+from articles import NOTIFY_EVENTS, display_title
+
 
 class EventMonitor(ttk.Frame):
     def __init__(self, parent):
@@ -15,7 +17,8 @@ class EventMonitor(ttk.Frame):
             controls,
             textvariable=self.filter_var,
             state="readonly",
-            values=("ALL", "ARTICLE_CREATED", "ARTICLE_UPDATED", "ARTICLE_DELETED"),
+            values=("ALL", "ARTICLE_PUBLISHED", "ARTICLE_UPDATED",
+                    "ARTICLE_ARCHIVED", "ARTICLE_DELETED"),
             width=22,
         )
         filter_combo.pack(side="left", padx=(5, 10))
@@ -41,6 +44,8 @@ class EventMonitor(ttk.Frame):
         # Nền luôn sáng nên cố định chữ tối để đọc được ở cả theme tối.
         self.tree.tag_configure("created", background="#d8f3dc", foreground="#202124")
         self.tree.tag_configure("updated", background="#fff3bf", foreground="#202124")
+        self.tree.tag_configure("archived", background="#e9ecef", foreground="#202124")
+        self.tree.tag_configure("breaking", background="#b00020", foreground="#ffffff")
         self.tree.tag_configure("deleted", background="#ffc9c9", foreground="#202124")
         self.tree.pack(fill="both", expand=True)
 
@@ -52,27 +57,34 @@ class EventMonitor(ttk.Frame):
             datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             event.get("eventType") or "",
             str(event.get("articleId") or ""),
-            article.get("title") or "",
+            display_title(article),
             "RECEIVED",
         )
-        self.rows.append(row)
+        self.rows.append((row, self._tag(event)))
         if len(self.rows) > 100:
             del self.rows[:-100]
         self.apply_filter()
+
+    @staticmethod
+    def _tag(event):
+        event_type = event.get("eventType")
+        if event_type in NOTIFY_EVENTS:
+            breaking = (event.get("article") or {}).get("breaking")
+            return "breaking" if breaking else "created"
+        return {
+            "ARTICLE_UPDATED": "updated",
+            "ARTICLE_ARCHIVED": "archived",
+            "ARTICLE_DELETED": "deleted",
+        }.get(event_type, "")
 
     def apply_filter(self):
         for item in self.tree.get_children():
             self.tree.delete(item)
 
         selected = self.filter_var.get()
-        for row in reversed(self.rows):
+        for row, tag in reversed(self.rows):
             if selected != "ALL" and row[1] != selected:
                 continue
-            tag = {
-                "ARTICLE_CREATED": "created",
-                "ARTICLE_UPDATED": "updated",
-                "ARTICLE_DELETED": "deleted",
-            }.get(row[1], "")
             self.tree.insert("", "end", values=row, tags=(tag,) if tag else ())
 
     def clear(self):

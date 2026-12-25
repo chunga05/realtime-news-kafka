@@ -1,5 +1,10 @@
 package com.example.news.controller;
 
+import com.example.news.dto.RevisionResponse;
+import com.example.news.model.ArticleStatus;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDateTime;
+import java.util.List;
 import com.example.news.dto.ArticleRequest;
 import com.example.news.dto.ArticleResponse;
 import com.example.news.dto.PageResponse;
@@ -29,6 +34,8 @@ public class ArticleController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Long authorId,
+            @RequestParam(required = false) ArticleStatus status,
+            @RequestParam(defaultValue = "false") boolean trash,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "createdAt,desc") String sort) {
@@ -50,7 +57,7 @@ public class ArticleController {
         }
         Sort sortSpec = Sort.by(Sort.Direction.fromString(directionValue), property);
         Pageable pageable = PageRequest.of(page, size, sortSpec);
-        return service.search(keyword, categoryId, authorId, pageable);
+        return service.search(keyword, categoryId, authorId, status, trash, pageable);
     }
 
     @GetMapping("/{id}")
@@ -69,9 +76,53 @@ public class ArticleController {
         return service.update(id, req);
     }
 
+    @PostMapping("/{id}/publish")
+    public ArticleResponse publish(@PathVariable Long id, @RequestParam Long version) {
+        return service.publish(id, version);
+    }
+
+    /** Không gửi publishAt nghĩa là hủy hẹn giờ. */
+    @PostMapping("/{id}/schedule")
+    public ArticleResponse schedule(
+            @PathVariable Long id,
+            @RequestParam Long version,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime publishAt) {
+        return service.schedule(id, version, publishAt);
+    }
+
+    @PostMapping("/{id}/archive")
+    public ArticleResponse archive(@PathVariable Long id, @RequestParam Long version) {
+        return service.archive(id, version);
+    }
+
+    /** Chuyển vào thùng rác. */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         service.delete(id);
+    }
+
+    @PostMapping("/{id}/restore")
+    public ArticleResponse restore(@PathVariable Long id) {
+        return service.restore(id);
+    }
+
+    /** Xóa hẳn; chỉ dùng được với bài trong thùng rác. */
+    @DeleteMapping("/{id}/permanent")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void purge(@PathVariable Long id) {
+        service.purge(id);
+    }
+
+    @GetMapping("/{id}/revisions")
+    public List<RevisionResponse> revisions(@PathVariable Long id) {
+        return service.revisions(id);
+    }
+
+    @PostMapping("/{id}/revisions/{revisionId}/restore")
+    public ArticleResponse restoreRevision(@PathVariable Long id, @PathVariable Long revisionId,
+                                           @RequestParam Long version) {
+        return service.restoreRevision(id, revisionId, version);
     }
 }

@@ -1,6 +1,11 @@
 package com.example.news.exception;
 
+import com.example.news.service.ArticleService;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -29,7 +34,34 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> conflict(DataIntegrityViolationException e) {
-        return ResponseEntity.status(409).body(Map.of("message", "Dữ liệu xung đột: " + e.getMostSpecificCause().getMessage()));
+        String cause = String.valueOf(e.getMostSpecificCause().getMessage());
+        String message = cause.contains("uk_category_name")
+                ? "Tên chuyên mục đã tồn tại."
+                : "Dữ liệu bị trùng hoặc đang được nơi khác sử dụng.";
+        return conflict(message);
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<Map<String, String>> conflict(ConflictException e) {
+        return conflict(e.getMessage());
+    }
+
+    /** Hai yêu cầu sửa cùng một bài đến gần như cùng lúc. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, String>> concurrentEdit(OptimisticLockingFailureException e) {
+        return conflict(ArticleService.EDITED_BY_OTHERS);
+    }
+
+    @ExceptionHandler({HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class})
+    public ResponseEntity<Map<String, String>> malformed(Exception e) {
+        return ResponseEntity.badRequest()
+                .body(Map.of("message", "Yêu cầu thiếu tham số hoặc sai định dạng."));
+    }
+
+    private ResponseEntity<Map<String, String>> conflict(String message) {
+        return ResponseEntity.status(409).body(Map.of("message", message));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

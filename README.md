@@ -69,7 +69,7 @@ py main.py
 Client ở máy khác: đặt biến môi trường `NEWS_API_URL=http://<IP-backend>:8080`.
 
 ### Thay đổi schema
-Schema do Flyway quản lý trong `backend/src/main/resources/db/migration`. Khi đổi entity, thêm file mới như `V2__add_article_status.sql`; không sửa file đã chạy.
+Schema do Flyway quản lý trong `backend/src/main/resources/db/migration`. Khi đổi entity, thêm file mới như `V3__add_article_tags.sql`; không sửa file đã chạy.
 
 ## Test
 Test backend tự tạo PostgreSQL tạm bằng Testcontainers nên cần Docker đang chạy; không cần `docker compose up` và không đụng tới dữ liệu thật.
@@ -90,14 +90,34 @@ cd ../client && python -m unittest discover -s tests -p "test_*.py" -v
 - Ô **Theo dõi** ở góc trên bên phải: chỉ nhận tin của một chuyên mục. Khi đó danh sách cũng chỉ tự làm mới theo tin của chuyên mục này.
 - Double-click một bài ở tab Bài viết hoặc Dashboard để xem chi tiết.
 
+## Quy trình biên tập
+```
+Nháp --Đăng / tới giờ hẹn--> Đã đăng --Lưu trữ--> Lưu trữ --Đăng lại--> Đã đăng
+Xóa (từ mọi trạng thái) --> Thùng rác --Khôi phục--> Nháp
+```
+- Người đọc chỉ nhận popup, ticker và badge khi bài được đăng. Sửa, lưu trữ hoặc xóa bài đã đăng chỉ hiện trong Event Monitor.
+- Hẹn giờ theo giờ của máy chạy backend, sai lệch vài giây. Bài tới giờ trong lúc backend tắt sẽ được đăng khi backend chạy lại.
+- Hai người sửa cùng một bài: người lưu sau được báo và có thể tải bản mới nhất, không ghi đè.
+- Mỗi lần sửa nội dung tạo một phiên bản trong lịch sử; khôi phục phiên bản cũ cũng tạo phiên bản mới.
+- Chuyên mục/tác giả chỉ xóa được khi không còn bài nào, kể cả trong thùng rác.
+
+| Event | Khi nào | Thông báo người đọc |
+|---|---|---|
+| `ARTICLE_PUBLISHED` | Đăng ngay, tới giờ hẹn, đăng lại | Có |
+| `ARTICLE_UPDATED`, `ARTICLE_ARCHIVED`, `ARTICLE_DELETED` | Thay đổi ở bài đã đăng | Không |
+| `ARTICLE_CHANGED` | Thay đổi ở bài chưa công khai; không kèm nội dung | Không, chỉ làm mới danh sách |
+
 ## Demo
 Kịch bản, ảnh chụp và log: [docs/demo.md](docs/demo.md).
 
 ## API hiện tại
 | Method | URL |
 |---|---|
-| GET, POST | `/api/articles` (GET hỗ trợ `keyword`, `categoryId`, `authorId`, `page`, `size`, `sort`) |
-| GET, PUT, DELETE | `/api/articles/{id}` |
+| GET, POST | `/api/articles` (POST tạo nháp trừ khi `status` là `PUBLISHED`; GET hỗ trợ `keyword`, `categoryId`, `authorId`, `status`, `trash`, `page`, `size`, `sort`) |
+| GET, PUT, DELETE | `/api/articles/{id}` (PUT cần `version`; DELETE chuyển vào thùng rác) |
+| POST | `/api/articles/{id}/publish`, `/schedule`, `/archive` (cần `version`; `schedule` nhận thêm `publishAt`) |
+| POST, DELETE | `/api/articles/{id}/restore`, `/api/articles/{id}/permanent` (chỉ với bài trong thùng rác) |
+| GET, POST | `/api/articles/{id}/revisions`, `/api/articles/{id}/revisions/{revisionId}/restore` |
 | GET, POST, PUT, DELETE | `/api/categories[/{id}]`, `/api/authors[/{id}]` |
 | GET | `/api/stream` (SSE; hỗ trợ `categoryId` và header `Last-Event-ID` để nhận bù event) |
 | GET | `/api/dashboard/stats` |

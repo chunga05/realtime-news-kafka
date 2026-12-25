@@ -67,7 +67,7 @@ class ArticleRepositoryTest {
     }
 
     private List<String> search(String keyword, Long categoryId, Long authorId) {
-        return articles.search(keyword, categoryId, authorId,
+        return articles.search(keyword, categoryId, authorId, null, false,
                         PageRequest.of(0, 10, Sort.by("title")))
                 .map(Article::getTitle).getContent();
     }

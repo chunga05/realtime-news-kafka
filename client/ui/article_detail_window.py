@@ -1,6 +1,8 @@
 import tkinter as tk
 from tkinter import ttk
 
+from articles import describe_status, display_title
+
 
 class ArticleDetailWindow(tk.Toplevel):
     def __init__(self, parent, article):
@@ -9,7 +11,8 @@ class ArticleDetailWindow(tk.Toplevel):
         self.geometry("620x480")
 
         fields = (
-            ("Tiêu đề", article.get("title", "")),
+            ("Tiêu đề", display_title(article)),
+            ("Trạng thái", describe_status(article)),
             ("Chuyên mục", article.get("categoryName", "")),
             ("Tác giả", article.get("authorName", "")),
             ("Created", article.get("createdAt", "")),
