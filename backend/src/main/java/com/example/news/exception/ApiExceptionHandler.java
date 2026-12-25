@@ -1,5 +1,6 @@
 package com.example.news.exception;
 
+import com.example.news.service.UserService;
 import com.example.news.service.ArticleService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -35,10 +36,18 @@ public class ApiExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> conflict(DataIntegrityViolationException e) {
         String cause = String.valueOf(e.getMostSpecificCause().getMessage());
-        String message = cause.contains("uk_category_name")
-                ? "Tên chuyên mục đã tồn tại."
-                : "Dữ liệu bị trùng hoặc đang được nơi khác sử dụng.";
-        return conflict(message);
+        if (cause.contains("uk_category_name")) {
+            return conflict("Tên chuyên mục đã tồn tại.");
+        }
+        if (cause.contains("uk_app_user_username")) {
+            return conflict(UserService.USERNAME_TAKEN);
+        }
+        return conflict("Dữ liệu bị trùng hoặc đang được nơi khác sử dụng.");
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<Map<String, String>> unauthorized(UnauthorizedException e) {
+        return ResponseEntity.status(401).body(Map.of("message", e.getMessage()));
     }
 
     @ExceptionHandler(ConflictException.class)

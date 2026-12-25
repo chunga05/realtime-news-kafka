@@ -39,7 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({PostgresTestConfig.class, ArticleService.class, ScheduledPublisher.class,
+@Import({PostgresTestConfig.class, ArticleService.class, AuditService.class,
+        ScheduledPublisher.class,
         CategoryController.class, AuthorController.class})
 @RecordApplicationEvents
 class ArticleServiceTest {

@@ -45,6 +45,26 @@ class NewsApiTests(unittest.TestCase):
         with self.assertRaisesRegex(ApiError, "Yêu cầu không hợp lệ"):
             api.list("articles")
 
+    def test_token_is_sent_and_401_marks_session_expired(self):
+        api = NewsApi("http://example.test")
+        api._session = Mock()
+        api._session.request.return_value = Response(
+            status=401, payload={"message": "sai"})
+        with self.assertRaises(ApiError):
+            api.login("a", "b")
+        self.assertFalse(api.session_expired)
+
+        api.set_token("abc")
+        with self.assertRaises(ApiError) as caught:
+            api.list("articles")
+
+        self.assertEqual(caught.exception.status, 401)
+        self.assertTrue(api.session_expired)
+        self.assertEqual(api._session.request.call_args.kwargs["headers"],
+                         {"Authorization": "Bearer abc"})
+        api.set_token("new")
+        self.assertFalse(api.session_expired)
+
     def test_invalid_json_response(self):
         api = NewsApi("http://example.test")
         api._session = Mock()

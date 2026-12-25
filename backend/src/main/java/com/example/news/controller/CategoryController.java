@@ -1,5 +1,8 @@
 package com.example.news.controller;
 
+import com.example.news.model.AuditAction;
+import com.example.news.service.AuditService;
+import org.springframework.transaction.annotation.Transactional;
 import com.example.news.exception.ConflictException;
 import com.example.news.exception.NotFoundException;
 import com.example.news.model.Category;
@@ -17,10 +20,13 @@ public class CategoryController {
 
     private final CategoryRepository repo;
     private final ArticleRepository articles;
+    private final AuditService audit;
 
-    public CategoryController(CategoryRepository repo, ArticleRepository articles) {
+    public CategoryController(CategoryRepository repo, ArticleRepository articles,
+                              AuditService audit) {
         this.repo = repo;
         this.articles = articles;
+        this.audit = audit;
     }
 
     @GetMapping
@@ -34,21 +40,28 @@ public class CategoryController {
     }
 
     @PostMapping
+    @Transactional
     @ResponseStatus(HttpStatus.CREATED)
     public Category create(@Valid @RequestBody Category c) {
         c.setId(null);
-        return repo.save(c);
+        Category saved = repo.save(c);
+        audit.record(AuditAction.CATEGORY_CREATED, "CATEGORY", saved.getId(), saved.getName());
+        return saved;
     }
 
     @PutMapping("/{id}")
+    @Transactional
     public Category update(@PathVariable Long id, @Valid @RequestBody Category c) {
         Category old = get(id);
         old.setName(c.getName());
         old.setDescription(c.getDescription());
-        return repo.save(old);
+        repo.saveAndFlush(old);
+        audit.record(AuditAction.CATEGORY_UPDATED, "CATEGORY", id, old.getName());
+        return old;
     }
 
     @DeleteMapping("/{id}")
+    @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         Category target = get(id);
@@ -59,5 +72,6 @@ public class CategoryController {
                     + "Hãy chuyển hoặc xóa vĩnh viễn các bài đó trước.");
         }
         repo.delete(target);
+        audit.record(AuditAction.CATEGORY_DELETED, "CATEGORY", id, target.getName());
     }
 }

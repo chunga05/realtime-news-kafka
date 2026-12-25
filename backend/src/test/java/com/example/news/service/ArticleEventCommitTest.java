@@ -1,6 +1,6 @@
 package com.example.news.service;
 
-import com.example.news.PostgresTestConfig;
+import com.example.news.IntegrationTest;
 import com.example.news.dto.ArticleEvent;
 import com.example.news.dto.ArticleRequest;
 import com.example.news.dto.ArticleResponse;
@@ -11,30 +11,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.context.annotation.Import;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 /** Kiểm tra event chỉ lên Kafka sau khi commit (không cần Kafka, chỉ cần Docker cho PostgreSQL). */
-@SpringBootTest(properties = {
-        "DB_PASSWORD=set-by-testcontainers",
-        "app.demo-data=true",
-        "spring.kafka.listener.auto-startup=false",
-        "spring.kafka.admin.auto-create=false"
-})
-@Import(PostgresTestConfig.class)
-class ArticleEventCommitTest {
+class ArticleEventCommitTest extends IntegrationTest {
 
     @Autowired
     private ArticleService service;
@@ -44,15 +31,11 @@ class ArticleEventCommitTest {
     private TransactionTemplate transaction;
     @Autowired
     private ObjectMapper objectMapper;
-    @MockBean
-    private KafkaTemplate<String, String> kafkaTemplate;
 
     private ArticleResponse existing;
 
     @BeforeEach
     void setUp() {
-        when(kafkaTemplate.send(anyString(), anyString(), anyString()))
-                .thenReturn(CompletableFuture.completedFuture(null));
         existing = transaction.execute(status ->
                 ArticleResponse.from(articles.findAll().get(0)));
     }

@@ -15,6 +15,8 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
 
     long countByDeletedAtIsNull();
 
+    long countByStatusAndDeletedAtIsNull(ArticleStatus status);
+
     List<Article> findTop5ByStatusAndDeletedAtIsNullOrderByPublishedAtDesc(ArticleStatus status);
 
     /** Tính cả bài trong thùng rác, vì chúng vẫn tham chiếu tới chuyên mục/tác giả. */

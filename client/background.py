@@ -18,9 +18,13 @@ class TaskRunner:
     def run(self, work, on_success, on_error):
         self._jobs.put((work, on_success, on_error))
 
+    def stop(self):
+        """Kết thúc luồng nền sau khi chạy xong các lệnh đang chờ."""
+        self._jobs.put(None)
+
     def _loop(self):
-        while True:
-            work, on_success, on_error = self._jobs.get()
+        while (job := self._jobs.get()) is not None:
+            work, on_success, on_error = job
             try:
                 result = work()
             except Exception as exc:

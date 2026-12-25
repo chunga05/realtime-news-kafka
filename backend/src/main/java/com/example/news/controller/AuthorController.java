@@ -1,5 +1,8 @@
 package com.example.news.controller;
 
+import com.example.news.model.AuditAction;
+import com.example.news.service.AuditService;
+import org.springframework.transaction.annotation.Transactional;
 import com.example.news.exception.ConflictException;
 import com.example.news.exception.NotFoundException;
 import com.example.news.model.Author;
@@ -17,10 +20,13 @@ public class AuthorController {
 
     private final AuthorRepository repo;
     private final ArticleRepository articles;
+    private final AuditService audit;
 
-    public AuthorController(AuthorRepository repo, ArticleRepository articles) {
+    public AuthorController(AuthorRepository repo, ArticleRepository articles,
+                            AuditService audit) {
         this.repo = repo;
         this.articles = articles;
+        this.audit = audit;
     }
 
     @GetMapping
@@ -34,21 +40,28 @@ public class AuthorController {
     }
 
     @PostMapping
+    @Transactional
     @ResponseStatus(HttpStatus.CREATED)
     public Author create(@Valid @RequestBody Author a) {
         a.setId(null);
-        return repo.save(a);
+        Author saved = repo.save(a);
+        audit.record(AuditAction.AUTHOR_CREATED, "AUTHOR", saved.getId(), saved.getName());
+        return saved;
     }
 
     @PutMapping("/{id}")
+    @Transactional
     public Author update(@PathVariable Long id, @Valid @RequestBody Author a) {
         Author old = get(id);
         old.setName(a.getName());
         old.setEmail(a.getEmail());
-        return repo.save(old);
+        repo.saveAndFlush(old);
+        audit.record(AuditAction.AUTHOR_UPDATED, "AUTHOR", id, old.getName());
+        return old;
     }
 
     @DeleteMapping("/{id}")
+    @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         Author target = get(id);
@@ -59,5 +72,6 @@ public class AuthorController {
                     + "Hãy chuyển hoặc xóa vĩnh viễn các bài đó trước.");
         }
         repo.delete(target);
+        audit.record(AuditAction.AUTHOR_DELETED, "AUTHOR", id, target.getName());
     }
 }

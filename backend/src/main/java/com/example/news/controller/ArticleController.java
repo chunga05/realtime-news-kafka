@@ -1,5 +1,7 @@
 package com.example.news.controller;
 
+import com.example.news.security.CurrentUser;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.example.news.dto.RevisionResponse;
 import com.example.news.model.ArticleStatus;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -31,6 +33,7 @@ public class ArticleController {
 
     @GetMapping
     public PageResponse<ArticleResponse> list(
+            @AuthenticationPrincipal CurrentUser user,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Long authorId,
@@ -57,12 +60,16 @@ public class ArticleController {
         }
         Sort sortSpec = Sort.by(Sort.Direction.fromString(directionValue), property);
         Pageable pageable = PageRequest.of(page, size, sortSpec);
+        if (!user.canEdit()) {
+            status = ArticleStatus.PUBLISHED;
+            trash = false;
+        }
         return service.search(keyword, categoryId, authorId, status, trash, pageable);
     }
 
     @GetMapping("/{id}")
-    public ArticleResponse get(@PathVariable Long id) {
-        return service.findById(id);
+    public ArticleResponse get(@PathVariable Long id, @AuthenticationPrincipal CurrentUser user) {
+        return user.canEdit() ? service.findById(id) : service.findPublished(id);
     }
 
     @PostMapping

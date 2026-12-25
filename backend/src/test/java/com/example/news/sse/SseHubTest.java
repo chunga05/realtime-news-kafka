@@ -1,5 +1,13 @@
 package com.example.news.sse;
 
+import com.example.news.model.Role;
+import com.example.news.security.CurrentUser;
+import com.example.news.security.SessionsRevoked;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
+import java.time.Instant;
 import com.example.news.PostgresTestConfig;
 import com.example.news.controller.StreamController;
 import com.example.news.dto.ArticleEvent;
@@ -42,7 +50,21 @@ class SseHubTest {
     void setUp() {
         store = new EventStore(repository, 3, 7);
         hub = new SseHub(store);
-        mvc = MockMvcBuilders.standaloneSetup(new StreamController(hub)).build();
+        mvc = MockMvcBuilders.standaloneSetup(new StreamController(hub))
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
+                .build();
+        loginAs(Instant.now().plusSeconds(60));
+    }
+
+    @AfterEach
+    void logout() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private void loginAs(Instant tokenExpiresAt) {
+        SecurityContextHolder.getContext().setAuthentication(
+                new TestingAuthenticationToken(
+                        new CurrentUser(5L, "lan", Role.VIEWER, tokenExpiresAt), null));
     }
 
     @Test
@@ -106,6 +128,23 @@ class SseHubTest {
         hub.ping();
 
         assertTrue(response.getContentAsString().contains(":ping"));
+    }
+
+    @Test
+    void revokedOrExpiredSessionsStopReceivingEvents() throws Exception {
+        MockHttpServletResponse revoked = connect(null, null);
+        hub.onSessionsRevoked(new SessionsRevoked(99L));
+        hub.broadcast(save("e1", 1L));
+        hub.onSessionsRevoked(new SessionsRevoked(5L));
+        loginAs(Instant.now().minusSeconds(1));
+        MockHttpServletResponse expired = connect(null, null);
+        hub.ping();
+
+        hub.broadcast(save("e2", 1L));
+
+        assertTrue(revoked.getContentAsString().contains("payload-e1"));
+        assertFalse(revoked.getContentAsString().contains("payload-e2"));
+        assertFalse(expired.getContentAsString().contains("payload-e2"));
     }
 
     @Test

@@ -19,17 +19,27 @@ class NewsApi:
     def __init__(self, base_url: str = API_URL):
         self.base_url = base_url
         self._session = requests.Session()
+        self.token = None
+        self.session_expired = False
 
     def _request(self, method: str, path: str, **kwargs):
         url = f"{self.base_url}/{path.lstrip('/')}"
+
+        token = self.token
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
 
         try:
             response = self._session.request(
                 method,
                 url,
+                headers=headers,
                 timeout=10,
                 **kwargs
             )
+
+            # Bỏ qua phản hồi trễ của token cũ khi người dùng đã đăng nhập lại.
+            if response.status_code == 401 and token and token == self.token:
+                self.session_expired = True
 
             if not response.ok:
                 try:
@@ -57,6 +67,28 @@ class NewsApi:
 
         except requests.RequestException as e:
             raise ApiError(f"Không thể kết nối đến máy chủ: {e}") from e
+
+    def set_token(self, token):
+        self.token = token
+        self.session_expired = False
+
+    def login(self, username, password):
+        return self._request("POST", "auth/login",
+                             json={"username": username, "password": password})
+
+    def change_password(self, current, new):
+        return self._request("POST", "auth/password",
+                             json={"currentPassword": current, "newPassword": new})
+
+    def reset_password(self, user_id, password):
+        return self._request("POST", f"users/{user_id}/password",
+                             json={"password": password})
+
+    def audit_logs(self, username=None, page=0, size=50):
+        params = {"page": page, "size": size}
+        if username:
+            params["username"] = username
+        return self._request("GET", "audit-logs", params=params)
 
     # resource: "articles" | "categories" | "authors"
     def list(self, resource: str, **params):

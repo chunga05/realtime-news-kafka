@@ -1,5 +1,8 @@
 package com.example.news.sse;
 
+import com.example.news.security.CurrentUser;
+import com.example.news.security.SessionsRevoked;
+import org.springframework.transaction.event.TransactionalEventListener;
 import com.example.news.model.StoredEvent;
 import com.example.news.service.EventStore;
 import org.slf4j.Logger;
@@ -10,6 +13,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter.SseEventBuilder;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -20,7 +24,7 @@ public class SseHub {
     private static final Logger log = LoggerFactory.getLogger(SseHub.class);
 
     /** categoryId null nghĩa là theo dõi mọi chuyên mục. */
-    private record Client(SseEmitter emitter, Long categoryId) {
+    private record Client(SseEmitter emitter, Long categoryId, CurrentUser user) {
     }
 
     private final EventStore eventStore;
@@ -34,9 +38,10 @@ public class SseHub {
      * Client mới kết nối; có lastEventId thì gửi bù các event đã lỡ.
      * Khóa chung với broadcast để không event nào lọt giữa lúc gửi bù và lúc đăng ký.
      */
-    public synchronized SseEmitter subscribe(String lastEventId, Long categoryId) {
+    public synchronized SseEmitter subscribe(CurrentUser user, String lastEventId,
+                                             Long categoryId) {
         SseEmitter emitter = new SseEmitter(0L);
-        Client client = new Client(emitter, categoryId);
+        Client client = new Client(emitter, categoryId, user);
 
         Runnable removeClient = () -> {
             if (clients.remove(client)) {
@@ -80,11 +85,31 @@ public class SseHub {
         }
     }
 
-    /** Giữ kết nối và giúp hai đầu phát hiện kết nối đã chết. */
+    /** Tài khoản bị khóa, đổi quyền hoặc đổi mật khẩu: đóng ngay các kết nối đang mở. */
+    @TransactionalEventListener
+    public void onSessionsRevoked(SessionsRevoked event) {
+        for (Client client : clients) {
+            if (client.user().id().equals(event.userId())) {
+                close(client);
+            }
+        }
+    }
+
+    private void close(Client client) {
+        clients.remove(client);
+        client.emitter().complete();
+    }
+
+    /** Giữ kết nối, phát hiện kết nối đã chết và đóng kết nối có token hết hạn. */
     @Scheduled(fixedRateString = "${app.sse.ping-interval-ms}")
     public void ping() {
+        Instant now = Instant.now();
         for (Client client : clients) {
-            send(client, SseEmitter.event().comment("ping"));
+            if (client.user().tokenExpiresAt().isBefore(now)) {
+                close(client);
+            } else {
+                send(client, SseEmitter.event().comment("ping"));
+            }
         }
     }
 

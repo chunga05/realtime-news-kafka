@@ -1,5 +1,7 @@
 package com.example.news.controller;
 
+import com.example.news.security.CurrentUser;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.example.news.dto.ArticleResponse;
 import com.example.news.dto.DashboardResponse;
 import com.example.news.model.ArticleStatus;
@@ -28,14 +30,16 @@ public class DashboardController {
 
     @GetMapping("/stats")
     @Transactional(readOnly = true)
-    public DashboardResponse stats() {
+    public DashboardResponse stats(@AuthenticationPrincipal CurrentUser user) {
         var latest = articles
                 .findTop5ByStatusAndDeletedAtIsNullOrderByPublishedAtDesc(ArticleStatus.PUBLISHED)
                 .stream()
                 .map(ArticleResponse::from)
                 .toList();
         return new DashboardResponse(
-                articles.countByDeletedAtIsNull(),
+                user.canEdit()
+                        ? articles.countByDeletedAtIsNull()
+                        : articles.countByStatusAndDeletedAtIsNull(ArticleStatus.PUBLISHED),
                 categories.count(),
                 authors.count(),
                 latest);

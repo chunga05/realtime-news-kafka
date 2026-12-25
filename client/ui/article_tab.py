@@ -18,10 +18,15 @@ STATUS_FILTERS = {
 
 
 class ArticleTab(ttk.Frame):
-    def __init__(self, parent, api, tasks, on_categories=None):
-        """on_categories: hàm nhận {nhãn: id} mỗi khi danh sách chuyên mục được tải."""
+    def __init__(self, parent, api, tasks, role="ADMIN", on_categories=None):
+        """role: VIEWER chỉ đọc; EDITOR không xóa vĩnh viễn được. Backend cũng kiểm tra lại.
+
+        on_categories: hàm nhận {nhãn: id} mỗi khi danh sách chuyên mục được tải.
+        """
         super().__init__(parent, padding=8)
         self.api, self.tasks = api, tasks
+        self.can_edit = role != "VIEWER"
+        self.can_purge = role == "ADMIN"
         self.on_categories = on_categories
         self.article = None  # bài đang mở trong form; None là đang soạn bài mới
         self._opening_id = None  # bài vừa chọn, đang tải nội dung vào form
@@ -40,11 +45,13 @@ class ArticleTab(ttk.Frame):
         ttk.Label(filters, text="Tác giả:").pack(side="left")
         self.filter_author_combo = ttk.Combobox(filters, state="readonly", width=14)
         self.filter_author_combo.pack(side="left", padx=(4, 12))
-        ttk.Label(filters, text="Trạng thái:").pack(side="left")
+        status_label = ttk.Label(filters, text="Trạng thái:")
         self.filter_status_combo = ttk.Combobox(
             filters, state="readonly", width=10, values=tuple(STATUS_FILTERS))
         self.filter_status_combo.set("Tất cả")
-        self.filter_status_combo.pack(side="left", padx=(4, 12))
+        if self.can_edit:
+            status_label.pack(side="left")
+            self.filter_status_combo.pack(side="left", padx=(4, 12))
         self.filter_status_combo.bind("<<ComboboxSelected>>", lambda _event: self.search())
         ttk.Button(filters, text="Tìm", command=self.search).pack(side="left")
 
@@ -191,8 +198,10 @@ class ArticleTab(ttk.Frame):
         self._update_buttons()
 
         # Dành chỗ cho nút, form và phân trang trước; cửa sổ thấp thì bảng co lại.
-        for widget in (buttons, form, paging):
+        for widget in (buttons, form, paging) if self.can_edit else (buttons, paging):
             widget.pack_configure(side="bottom", before=table_frame)
+        if not self.can_edit:
+            form.pack_forget()
 
         self.reload()
 
@@ -208,8 +217,12 @@ class ArticleTab(ttk.Frame):
         in_trash = bool(self._filters.get("trash"))
         ready = not self._writing and self._opening_id is None
 
-        shown = (("restore", "purge", "refresh") if in_trash else
-                 ("save", "publish", "archive", "delete", "history", "refresh"))
+        if not self.can_edit:
+            shown = ("refresh",)
+        elif in_trash:
+            shown = ("restore", "purge", "refresh") if self.can_purge else ("restore", "refresh")
+        else:
+            shown = ("save", "publish", "archive", "delete", "history", "refresh")
         for name, button in self.buttons.items():
             if name != "schedule":
                 button.pack_forget()
@@ -381,7 +394,7 @@ class ArticleTab(ttk.Frame):
 
     def on_select(self, event=None):
         selected = self.tree.selection()
-        if not selected:
+        if not selected or not self.can_edit:
             return
         article_id = int(selected[0])
         # Bảng vừa tải lại và chọn lại đúng dòng cũ: không ghi đè nội dung đang sửa.

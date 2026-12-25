@@ -87,6 +87,19 @@ class RealtimeClientTests(unittest.TestCase):
         self.assertEqual(
             statuses, [RealtimeClient.ERROR, RealtimeClient.RECONNECTING])
 
+    def test_unauthorized_stops_reconnecting(self):
+        client = RealtimeClient("http://localhost/api/stream", token="abc")
+        response = requests.Response()
+        response.status_code = 401
+        response.raw = Mock()
+
+        with patch("realtime.requests.get", return_value=response) as get:
+            client._run(threading.Event())
+
+        get.assert_called_once()
+        self.assertEqual(get.call_args.kwargs["headers"], {"Authorization": "Bearer abc"})
+        self.assertEqual(client._queue.get_nowait(), ("status", client.UNAUTHORIZED))
+
     def test_pump_delivers_news_to_listener(self):
         client = RealtimeClient("http://localhost/api/stream")
         received = []

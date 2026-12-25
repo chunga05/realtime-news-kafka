@@ -1,5 +1,6 @@
 package com.example.news.service;
 
+import com.example.news.model.AuditAction;
 import com.example.news.dto.ArticleEvent;
 import com.example.news.dto.ArticleRequest;
 import com.example.news.dto.ArticleResponse;
@@ -42,15 +43,17 @@ public class ArticleService {
     private final AuthorRepository authors;
     /** Event được NewsProducer gửi lên Kafka sau khi transaction commit. */
     private final ApplicationEventPublisher events;
+    private final AuditService audit;
 
     public ArticleService(ArticleRepository articles, ArticleRevisionRepository revisions,
                           CategoryRepository categories, AuthorRepository authors,
-                          ApplicationEventPublisher events) {
+                          ApplicationEventPublisher events, AuditService audit) {
         this.articles = articles;
         this.revisions = revisions;
         this.categories = categories;
         this.authors = authors;
         this.events = events;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -68,6 +71,16 @@ public class ArticleService {
     @Transactional(readOnly = true)
     public ArticleResponse findById(Long id) {
         return ArticleResponse.from(find(id));
+    }
+
+    /** Dành cho người đọc: bài chưa đăng, đã lưu trữ hoặc đã xóa coi như không tồn tại. */
+    @Transactional(readOnly = true)
+    public ArticleResponse findPublished(Long id) {
+        Article article = find(id);
+        if (article.getStatus() != ArticleStatus.PUBLISHED || article.getDeletedAt() != null) {
+            throw new NotFoundException("Bài viết", id);
+        }
+        return ArticleResponse.from(article);
     }
 
     @Transactional
@@ -92,6 +105,10 @@ public class ArticleService {
         }
         articles.saveAndFlush(article);
         revisions.save(ArticleRevision.of(article));
+        log(AuditAction.ARTICLE_CREATED, article);
+        if (article.getPublishAt() != null) {
+            log(AuditAction.ARTICLE_SCHEDULED, article);
+        }
         events.publishEvent(ArticleEvent.changed(article.getId()));
         return ArticleResponse.from(article);
     }
@@ -100,7 +117,7 @@ public class ArticleService {
     public ArticleResponse update(Long id, ArticleRequest req) {
         Article article = findForEdit(id, req.version());
         return edit(article, req.title(), req.content(), req.categoryId(), req.authorId(),
-                req.breaking());
+                req.breaking(), AuditAction.ARTICLE_UPDATED);
     }
 
     /** Đăng bài nháp ngay, hoặc đăng lại bài đã lưu trữ. */
@@ -125,6 +142,8 @@ public class ArticleService {
         }
         article.setPublishAt(publishAt);
         articles.saveAndFlush(article);
+        log(publishAt == null ? AuditAction.ARTICLE_UNSCHEDULED
+                : AuditAction.ARTICLE_SCHEDULED, article);
         events.publishEvent(ArticleEvent.changed(id));
         return ArticleResponse.from(article);
     }
@@ -151,6 +170,7 @@ public class ArticleService {
         }
         article.setStatus(ArticleStatus.ARCHIVED);
         articles.saveAndFlush(article);
+        log(AuditAction.ARTICLE_ARCHIVED, article);
         events.publishEvent(ArticleEvent.archived(article));
         return ArticleResponse.from(article);
     }
@@ -163,6 +183,7 @@ public class ArticleService {
         article.setDeletedAt(LocalDateTime.now());
         article.setPublishAt(null);
         articles.saveAndFlush(article);
+        log(AuditAction.ARTICLE_TRASHED, article);
         events.publishEvent(article.getStatus() == ArticleStatus.PUBLISHED
                 ? ArticleEvent.deleted(article)
                 : ArticleEvent.changed(id));
@@ -175,6 +196,7 @@ public class ArticleService {
         article.setDeletedAt(null);
         article.setStatus(ArticleStatus.DRAFT);
         articles.saveAndFlush(article);
+        log(AuditAction.ARTICLE_RESTORED, article);
         events.publishEvent(ArticleEvent.changed(id));
         return ArticleResponse.from(article);
     }
@@ -182,7 +204,9 @@ public class ArticleService {
     /** Xóa hẳn một bài đang ở thùng rác, cùng lịch sử của nó. */
     @Transactional
     public void purge(Long id) {
-        articles.delete(findInTrash(id));
+        Article article = findInTrash(id);
+        articles.delete(article);
+        log(AuditAction.ARTICLE_PURGED, article);
         events.publishEvent(ArticleEvent.changed(id));
     }
 
@@ -201,11 +225,13 @@ public class ArticleService {
         ArticleRevision revision = revisions.findByIdAndArticleId(revisionId, id)
                 .orElseThrow(() -> new NotFoundException("Phiên bản", revisionId));
         return edit(article, revision.getTitle(), revision.getContent(),
-                revision.getCategoryId(), revision.getAuthorId(), revision.isBreaking());
+                revision.getCategoryId(), revision.getAuthorId(), revision.isBreaking(),
+                AuditAction.ARTICLE_REVISION_RESTORED);
     }
 
     private ArticleResponse edit(Article article, String title, String content,
-                                 Long categoryId, Long authorId, boolean breaking) {
+                                 Long categoryId, Long authorId, boolean breaking,
+                                 AuditAction action) {
         if (article.getTitle().equals(title) && article.getContent().equals(content)
                 && article.getCategory().getId().equals(categoryId)
                 && article.getAuthor().getId().equals(authorId)
@@ -216,6 +242,7 @@ public class ArticleService {
         // Flush để updatedAt và version mới có trong event và response.
         articles.saveAndFlush(article);
         revisions.save(ArticleRevision.of(article));
+        log(action, article);
         events.publishEvent(article.getStatus() == ArticleStatus.PUBLISHED
                 ? ArticleEvent.updated(article)
                 : ArticleEvent.changed(article.getId()));
@@ -229,7 +256,9 @@ public class ArticleService {
         articles.saveAndFlush(article);
         if (isNew) {
             revisions.save(ArticleRevision.of(article));
+            log(AuditAction.ARTICLE_CREATED, article);
         }
+        log(AuditAction.ARTICLE_PUBLISHED, article);
         events.publishEvent(ArticleEvent.published(article));
         return ArticleResponse.from(article);
     }
@@ -245,6 +274,10 @@ public class ArticleService {
         article.setCategory(category);
         article.setAuthor(author);
         article.setBreaking(breaking);
+    }
+
+    private void log(AuditAction action, Article article) {
+        audit.record(action, "ARTICLE", article.getId(), article.getTitle());
     }
 
     private Article find(Long id) {

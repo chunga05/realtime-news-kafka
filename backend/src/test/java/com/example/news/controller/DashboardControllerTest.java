@@ -1,5 +1,8 @@
 package com.example.news.controller;
 
+import com.example.news.model.Role;
+import com.example.news.security.CurrentUser;
+import java.time.Instant;
 import com.example.news.model.Article;
 import com.example.news.model.ArticleStatus;
 import com.example.news.model.Author;
@@ -41,7 +44,8 @@ class DashboardControllerTest {
         when(articles.findTop5ByStatusAndDeletedAtIsNullOrderByPublishedAtDesc(
                 ArticleStatus.PUBLISHED)).thenReturn(List.of(article));
 
-        var result = new DashboardController(articles, categories, authors).stats();
+        var result = new DashboardController(articles, categories, authors).stats(
+                new CurrentUser(1L, "lan", Role.EDITOR, Instant.MAX));
 
         assertEquals(3L, result.articleCount());
         assertEquals(2L, result.categoryCount());

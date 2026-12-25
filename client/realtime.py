@@ -18,13 +18,15 @@ class RealtimeClient:
     RECONNECTING = "RECONNECTING"
     DISCONNECTED = "DISCONNECTED"
     ERROR = "ERROR"
+    UNAUTHORIZED = "UNAUTHORIZED"  # phiên đăng nhập hết hiệu lực; không tự kết nối lại
 
     # Backend ping mỗi 15 giây; im lặng quá mức này nghĩa là kết nối đã chết.
     READ_TIMEOUT = 45
     RETRY_DELAY = 3
 
-    def __init__(self, url: str):
+    def __init__(self, url: str, token=None):
         self.url = url
+        self.token = token
         self._queue = queue.Queue()
         self._stop = threading.Event()
         self._stream_lock = threading.Lock()
@@ -105,11 +107,14 @@ class RealtimeClient:
         while not stop.is_set():
             try:
                 params = {} if self.category_id is None else {"categoryId": self.category_id}
-                headers = {}
+                headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
                 if self._last_event_id is not None:
                     headers["Last-Event-ID"] = self._last_event_id
                 with requests.get(self.url, params=params, headers=headers, stream=True,
                                   timeout=(5, self.READ_TIMEOUT)) as resp:
+                    if resp.status_code == 401:
+                        self._emit(stop, "status", self.UNAUTHORIZED)
+                        return
                     resp.raise_for_status()
                     self._emit(stop, "status", self.CONNECTED)
                     self._read_events(resp, stop)

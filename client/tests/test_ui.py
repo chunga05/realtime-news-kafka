@@ -9,6 +9,8 @@ from background import TaskRunner
 from ui.article_tab import ArticleTab
 from ui.history_window import HistoryWindow
 from ui.live_ticker import LiveTicker
+from ui.password_dialog import PasswordDialog
+from ui.users_tab import UsersTab
 
 ARTICLE = {"id": 7, "title": "Tin", "content": "Nội dung",
            "categoryId": 1, "categoryName": "A",
@@ -89,7 +91,7 @@ class UiTests(unittest.TestCase):
             window.assert_called_once()
             self.assertEqual(window.call_args.args[1]["id"], 7)
 
-    def article_tab(self):
+    def article_tab(self, role="ADMIN"):
         api, tasks = Mock(), ManualTasks()
         api.list.return_value = [{"id": 1, "name": "A"}]
         api.list_articles.return_value = {
@@ -97,7 +99,7 @@ class UiTests(unittest.TestCase):
             "totalPages": 1, "totalElements": 2}
         api.get.side_effect = lambda _resource, item_id: dict(
             ARTICLE, id=item_id, title=f"Tin {item_id}")
-        tab = ArticleTab(self.root, api, tasks)
+        tab = ArticleTab(self.root, api, tasks, role=role)
         tasks.finish()
         return tab, tasks, api
 
@@ -225,6 +227,58 @@ class UiTests(unittest.TestCase):
         self.assertEqual(shown, ["restore", "purge", "refresh"])
         self.assertFalse(tab.buttons["restore"].instate(["disabled"]))
         self.assertTrue(tab.schedule_button.instate(["disabled"]))
+
+    def visible(self, tab):
+        return [n for n, b in tab.buttons.items() if n != "schedule" and b.winfo_manager()]
+
+    def test_viewer_has_no_form_or_write_buttons(self):
+        tab, tasks, api = self.article_tab("VIEWER")
+        self.select(tab, "7")
+        tasks.finish()
+
+        self.assertEqual(self.visible(tab), ["refresh"])
+        self.assertFalse(tab.title_entry.winfo_ismapped())
+        self.assertFalse(tab.filter_status_combo.winfo_manager())
+        api.get.assert_not_called()
+
+    def test_editor_cannot_purge(self):
+        tab, tasks, _api = self.article_tab("EDITOR")
+        tab.filter_status_combo.set("Thùng rác")
+        tab.search()
+        self.assertEqual(self.visible(tab), ["restore", "refresh"])
+
+    @patch("ui.users_tab.messagebox")
+    def test_users_tab_updates_selected_account(self, _box):
+        api, tasks = Mock(), ManualTasks()
+        api.list.return_value = [{"id": 3, "username": "lan", "role": "VIEWER",
+                                  "enabled": True, "createdAt": ""}]
+        tab = UsersTab(self.root, api, tasks)
+        tasks.finish()
+        self.assertTrue(tab.update_button.instate(["disabled"]))
+        tab.tree.selection_set("3")
+        self.root.update()
+        self.assertTrue(tab.create_button.instate(["disabled"]))
+
+        tab.role_combo.set("EDITOR")
+        tab.enabled_var.set(False)
+        tab.update_button.invoke()
+        tasks.finish()
+
+        api.update.assert_called_once_with("users", 3, {"role": "EDITOR", "enabled": False})
+        self.assertEqual(tab.username_entry.get(), "")
+
+    def test_password_dialog_requires_matching_passwords(self):
+        submit = Mock()
+        dialog = PasswordDialog(self.root, submit)
+        for entry, value in zip(dialog.entries, ("cu", "moi-123456", "khac")):
+            entry.insert(0, value)
+        dialog.submit_button.invoke()
+        submit.assert_not_called()
+
+        dialog.entries[2].delete(0, "end")
+        dialog.entries[2].insert(0, "moi-123456")
+        dialog.submit_button.invoke()
+        self.assertEqual(submit.call_args.args[:2], ("cu", "moi-123456"))
 
     def test_history_restores_only_older_revisions(self):
         restore = Mock()
