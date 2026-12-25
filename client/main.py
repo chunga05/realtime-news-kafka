@@ -116,7 +116,7 @@ class App(tk.Tk):
             refresh()
 
     def _on_realtime_event(self, event):
-        self.ticker.set_event(event)
+        self.ticker.set_event(event, self.realtime.last_event_at)
         self.event_monitor.add_event(event)
         if self.notebook.select() != str(self.live_tab):
             self.unread_count += 1
@@ -126,7 +126,7 @@ class App(tk.Tk):
         self._show_toast(event)
 
     def _on_realtime_status(self, status):
-        self.ticker.set_status(status)
+        self.ticker.set_status(status, self.realtime.reconnect_count)
 
     def _on_tab_changed(self, _event):
         if self.notebook.select() == str(self.live_tab):

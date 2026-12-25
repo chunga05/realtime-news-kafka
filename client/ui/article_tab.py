@@ -3,6 +3,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from api import ApiError
+from ui.article_detail_window import ArticleDetailWindow
 
 
 class ArticleTab(ttk.Frame):
@@ -57,6 +58,7 @@ class ArticleTab(ttk.Frame):
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.bind("<<TreeviewSelect>>", self.on_select)
+        self.tree.bind("<Double-1>", self.open_detail)
 
         paging = ttk.Frame(self)
         paging.pack(fill="x", pady=(0, 8))
@@ -245,6 +247,18 @@ class ArticleTab(ttk.Frame):
 
     def search(self):
         self.refresh(page=0)
+
+    def open_detail(self, event):
+        # Bỏ qua double-click vào tiêu đề cột hoặc vùng trống.
+        row = self.tree.identify_row(event.y)
+        if not row:
+            return
+        try:
+            article = self.api.get("articles", int(row))
+        except ApiError as e:
+            messagebox.showerror("Lỗi", str(e))
+            return
+        ArticleDetailWindow(self.winfo_toplevel(), article)
 
     def on_select(self, event=None):
         selected = self.tree.selection()

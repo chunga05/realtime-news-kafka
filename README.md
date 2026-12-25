@@ -64,6 +64,11 @@ cd ../client && python -m unittest discover -s tests -p "test_*.py" -v
 - Các thao tác xóa bài viết yêu cầu xác nhận.
 - Tab Bài viết có phân trang (Trước/Sau, chọn 10/20/50/100 dòng mỗi trang).
 - Event Monitor là tab realtime duy nhất; tab Tin mới đã được bỏ.
+- Thanh trạng thái hiển thị kết nối SSE, thời điểm nhận event cuối và số lần reconnect.
+- Double-click một bài ở tab Bài viết hoặc Dashboard để xem chi tiết.
+
+## Demo
+Kịch bản, ảnh chụp và log: [docs/demo.md](docs/demo.md).
 
 ## API hiện tại
 | Method | URL |
